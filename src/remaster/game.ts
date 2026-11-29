@@ -937,7 +937,8 @@ export class Game {
       const wrapped = Math.atan2(Math.sin(turn), Math.cos(turn));
       p.facing += Math.sign(wrapped) * Math.min(Math.abs(wrapped), THIRD_TURN * DT);
     }
-    if (across !== 0) this.player.setDirection(across < 0 ? -90 : 90);
+    if (across < 0) this.player.setDirection(-90);
+    else if (across !== 0) this.player.setDirection(90);
     this.walkTime = moving ? this.walkTime + DT : 0;
     this.hitTime += DT;
     this.player.setCostume(this.playerCostume(noInput, moving));

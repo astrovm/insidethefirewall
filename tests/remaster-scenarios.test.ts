@@ -587,6 +587,7 @@ test("walking straight ahead turns the player without a sideways input", () => {
   tick(game, { forward: true });
   expect(third.player.z).toBeGreaterThan(135);
   expect(third.player.facing).toBeLessThan(Math.PI / 2);
+  expect(game.player.direction).toBe(90);
   expect(game.player.currentCostume.name).toBe("walk1");
   const facing = third.player.facing;
   tick(game, { forward: true, down: true });
