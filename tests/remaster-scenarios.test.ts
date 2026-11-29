@@ -1021,6 +1021,19 @@ test("traffic wrecks, stale effects, ball contact and coin pickup update the pub
   expect(game.coins).toBe(2);
 });
 
+test("an explosion stops drawing at the exact end of its lifetime", () => {
+  const { game, third } = world();
+  third.time = 3 - DT;
+  third.blasts = [
+    { x: 1, z: 30, time: 1.8 },
+    { x: 2, z: 30, time: 1.800001 },
+    { x: 3, z: 30, time: 1.799999 },
+  ];
+  tick(game);
+  expect(third.time).toBe(3);
+  expect(third.blasts.map((blast) => blast.x)).toEqual([2]);
+});
+
 test("the game brings traffic and balls near the player's new cell", () => {
   const { game, third } = world();
   const p = third.player;
@@ -1182,6 +1195,19 @@ test("the driver can hit the tall ramp wall, nudge a prop, or wreck a smoking tr
   tick(traffic.game);
   expect(target.car.wrecked).toBe(0);
   expect(traffic.third.car.hitPoints).toBeLessThan(3);
+});
+
+test("either front or rear corner can hit the ramp wall, but not when the car clears its top", () => {
+  for (const [x, z, heading] of [[72, 1226, Math.PI], [228, 1226, Math.PI], [72, 1266, 0], [228, 1266, 0]] as const) {
+    for (const y of [0, 42]) {
+      const { game, third } = world("drive");
+      Object.assign(third.car, { x, y, z, heading, vz: -800, airborne: y > 0 });
+      tick(game);
+      const hit = game.events.some((event) => event.type === "crash");
+      expect(hit).toBe(y === 0);
+      expect(third.car.vz > -300).toBe(y === 0);
+    }
+  }
 });
 
 test("a burning sedan throws the player out on the first eligible frame and on the driver's side", () => {

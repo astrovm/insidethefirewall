@@ -177,6 +177,15 @@ describe("edges", () => {
     expect(sprite.direction).toBe(90);
     expect([sprite.x, sprite.y]).toEqual([0, -100]);
   });
+
+  test("an invalid sideways coordinate does not hide a real edge or bounce on a fake one", () => {
+    const middle = player({ x: NaN, y: 0, direction: -90 });
+    middle.ifOnEdgeBounce();
+    expect(middle.direction).toBe(-90);
+    const top = player({ x: NaN, y: 180, direction: 0 });
+    top.ifOnEdgeBounce();
+    expect(top.direction).toBe(180);
+  });
 });
 
 describe("touching", () => {

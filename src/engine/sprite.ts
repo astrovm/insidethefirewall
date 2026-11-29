@@ -200,23 +200,23 @@ export class Sprite implements SpriteState {
   ifOnEdgeBounce(): void {
     const b = this.bounds();
     const distances = [
-      ["left", Math.max(0, STAGE_WIDTH / 2 + b.left)],
-      ["top", Math.max(0, STAGE_HEIGHT / 2 - b.top)],
-      ["right", Math.max(0, STAGE_WIDTH / 2 - b.right)],
-      ["bottom", Math.max(0, STAGE_HEIGHT / 2 + b.bottom)],
-    ] as const;
-    let nearest: (typeof distances)[number] = distances[0];
-    for (const [edge, distance] of distances) {
-      if (distance < nearest[1]) nearest = [edge, distance];
+      Math.max(0, STAGE_WIDTH / 2 + b.left),
+      Math.max(0, STAGE_HEIGHT / 2 - b.top),
+      Math.max(0, STAGE_WIDTH / 2 - b.right),
+      Math.max(0, STAGE_HEIGHT / 2 + b.bottom),
+    ];
+    let nearest = 0;
+    let min = Infinity;
+    for (const [edge, distance] of distances.entries()) {
+      if (distance < min) [nearest, min] = [edge, distance];
     }
-    if (nearest[1] > 0) return;
-    const edgeToBounce = nearest[0];
+    if (min > 0) return;
     const radians = ((90 - this.direction) * Math.PI) / 180;
     let dx = Math.cos(radians);
     let dy = -Math.sin(radians);
-    if (edgeToBounce === "left") dx = Math.max(0.2, Math.abs(dx));
-    else if (edgeToBounce === "top") dy = Math.max(0.2, Math.abs(dy));
-    else if (edgeToBounce === "right") dx = -Math.max(0.2, Math.abs(dx));
+    if (nearest === 0) dx = Math.max(0.2, Math.abs(dx));
+    else if (nearest === 1) dy = Math.max(0.2, Math.abs(dy));
+    else if (nearest === 2) dx = -Math.max(0.2, Math.abs(dx));
     else dy = -Math.max(0.2, Math.abs(dy));
     this.setDirection((Math.atan2(dy, dx) * 180) / Math.PI + 90);
     this.setXY(this.x, this.y);

@@ -308,7 +308,7 @@ export function trafficGone(traffic: Traffic, x: number, z: number): boolean {
 /** A crash hurts a traffic car and knocks it out of its lane when it's hard enough. Returns whether it wrecked it. */
 export function hitTraffic(traffic: Traffic, impulse: number): boolean {
   const damage = crashDamage(impulse);
-  if (damage <= 0) return false;
+  if (!(damage > 0)) return false;
   traffic.loose = true;
   return damageCar(traffic.car, damage, TRAFFIC_HIT_POINTS);
 }

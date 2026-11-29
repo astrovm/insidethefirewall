@@ -733,6 +733,7 @@ test("traffic stays at the edge of range, and a nudge does not wreck a smoking c
   expect(t.car.hitPoints).toBeCloseTo(1.94, 9);
   t.car.hitPoints = 0.01;
   expect(hitTraffic(t, 200)).toBe(false);
+  expect(hitTraffic(t, NaN)).toBe(false);
   expect(t.car.wrecked).toBe(-1);
   expect(t.car.hitPoints).toBe(0.01);
   expect(hitTraffic(t, 7000)).toBe(true);

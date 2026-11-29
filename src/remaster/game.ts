@@ -1108,7 +1108,7 @@ export class Game {
     const third = this.third!;
     let hardest = 0;
     const crashed = (crash: Crash | null) => {
-      if (!crash || crash.impulse <= 0) return;
+      if (!crash) return;
       hardest = Math.max(hardest, crash.impulse);
       const damage = crashDamage(crash.impulse);
       if (damage > 0) {
@@ -1134,7 +1134,7 @@ export class Game {
       const crash = crashCars(car, traffic.car);
       if (!crash) continue;
       crashed(crash);
-      if (hitTraffic(traffic, crash.impulse)) traffic.car.wrecked = 0;
+      hitTraffic(traffic, crash.impulse);
     }
     // Hit & Run shakes the camera past 19000 newton seconds.
     if (driven && hardest > 19000) this.events.push({ type: "crash", power: Math.min(1, hardest / 100000) });
@@ -1164,7 +1164,7 @@ export class Game {
     for (const [i, a] of third.traffic.entries()) {
       for (const b of third.traffic.slice(i + 1)) {
         const crash = crashCars(a.car, b.car);
-        if (crash) for (const t of [a, b]) if (hitTraffic(t, crash.impulse)) t.car.wrecked = 0;
+        if (crash) for (const t of [a, b]) hitTraffic(t, crash.impulse);
       }
     }
     third.traffic = third.traffic.filter((t) => !trafficGone(t, p.x, p.z));
