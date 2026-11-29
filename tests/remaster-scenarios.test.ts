@@ -593,6 +593,10 @@ test("walking straight ahead turns the player without a sideways input", () => {
   tick(game, { forward: true, down: true });
   expect(third.player.facing).toBe(facing);
   expect(game.player.currentCostume.name).toBe("normal");
+  tick(game, { left: true });
+  expect(game.player.direction).toBe(-90);
+  tick(game, { right: true });
+  expect(game.player.direction).toBe(90);
 });
 
 test("walking slides along the ramp walls and keeps a pushed ball out of a wall", () => {
