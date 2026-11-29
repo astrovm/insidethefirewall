@@ -145,6 +145,42 @@ test("a new power-up moves away from the player and wraps only when it would lan
   }
 });
 
+test("both ends of a remaster spawn keep the standing costume inside the stage", () => {
+  for (const [random, x] of [[0, -205], [0.99999, 205]] as const) {
+    const game = new Game(() => random);
+    game.start();
+    expect([game.player.x, game.player.y, game.player.direction]).toEqual([x, GROUND_Y, 90]);
+    expect(game.player.isTouchingEdge()).toBe(false);
+  }
+});
+
+test("leaving the bonus round puts the player at the paddle and restores the room", () => {
+  const game = room();
+  game.player.setXY(-120, GROUND_Y);
+  game.cheat("ball");
+  const round = game.breakout;
+  if (!round) throw new Error("Expected the bonus round");
+  expect(game.cheated).toBe(true);
+  round.paddle = 120;
+  game.powers.ball = 0;
+  tick(game);
+  expect(game.breakout).toBeNull();
+  expect([game.player.x, game.player.y, game.player.visible, game.monitor.visible]).toEqual([120, GROUND_Y, true, true]);
+});
+
+test("the first game-over frame clears flight and places a moved monitor back over the player", () => {
+  const game = room();
+  game.virus.visible = false;
+  game.cheat("jetpack");
+  tick(game, { jump: true });
+  expect(game.flying).toBe(true);
+  game.monitor.setXY(125, 85);
+  game.health = 0;
+  for (let i = 0; i < 120 && game.phase === "playing"; i++) tick(game);
+  expect(game.phase).toBe("over");
+  expect([game.flying, game.monitor.x, game.monitor.y]).toEqual([false, 0, 110]);
+});
+
 test("shoes reach their tuned top speed and the jetpack can settle on the floor at zero vertical speed", () => {
   const runner = room();
   runner.virus.visible = false;
@@ -1732,6 +1768,14 @@ test("a shield survives a virus hit in god mode, but takes the same hit with god
     expect(game.events.map(({ type }) => type)).toEqual(god ? [] : ["shield"]);
     expect(game.warning).toBeGreaterThan(0);
   }
+});
+
+test("shield cheats work in the 3D room without starting the bonus round", () => {
+  const { game } = world();
+  game.cheat("shield");
+  expect(game.powers.shield).toBeGreaterThan(0);
+  expect(game.events.some((event) => event.type === "powerUp" && event.kind === "shield")).toBe(true);
+  expect(game.breakout).toBeNull();
 });
 
 test("the power-up disappears on its last visible frame and the next deck reshuffles", () => {

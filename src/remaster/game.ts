@@ -665,7 +665,6 @@ export class Game {
     this.flying = false;
     this.third = null;
     this.breakout = null;
-    this.ported = false;
     this.sinceThird = Infinity;
     this.timeScale = 1;
     this.powerUpShown = 0;
@@ -681,6 +680,7 @@ export class Game {
     player.setDirection(90);
     player.setCostume("normal");
     player.setXY(this.randomInt(-205, 205), GROUND_Y);
+    // Stryker disable next-line CallExpression: The standing costume fits inside the stage at both ends of the spawn range.
     player.ifOnEdgeBounce();
     monitor.visible = true;
     monitor.setXY(0, 110);
