@@ -24,6 +24,14 @@ test("rising suspension keeps the original rounding and an invalid wheel speed k
   const skid: Car = { ...parkedCar(0, 0), vx: NaN, vz: 80, grip: "handbrake" };
   driveCar(skid, { ...idle, gas: true, handbrake: true }, DT);
   expect([skid.grip, skid.skid]).toEqual(["handbrake", 0.5]);
+
+  const stopped: Car = { ...parkedCar(0, 0), grip: "handbrake" };
+  driveCar(stopped, { ...idle, handbrake: true }, DT);
+  expect([stopped.grip, stopped.skid]).toEqual(["normal", 0]);
+
+  const braking = parkedCar(0, 0);
+  driveCar(braking, { ...idle, brake: true, handbrake: true }, DT);
+  expect([braking.grip, braking.skid]).toEqual(["slip", 0.5]);
 });
 
 test("a physics tick preserves the sedan's tuned response to controls and terrain", () => {
@@ -204,6 +212,10 @@ test("an exterior prop almost coincident with a corner still uses the original f
   const contact = crashIntoRound(car, 35.2 + 3e-7, 64 + 4e-7, 10);
   expect(contact).toEqual({ impulse: 0, x: 35.2, z: 63.99999999999999 });
   expect([car.x, car.z]).toEqual([0, -10]);
+
+  const atLimit = parkedCar(-HALF_WIDTH, 0);
+  expect(crashIntoRound(atLimit, 1e-6, 0, 8)).toEqual({ impulse: 0, x: 0, z: 0 });
+  expect(atLimit.x).toBe(-HALF_WIDTH - (8 - 1e-6));
 });
 
 test("a round contact reports a nonfinite impulse the same way as the sedan's other impacts", () => {
