@@ -49,6 +49,10 @@ test("opaque sprites touch even when the overlap exceeds the maximum array lengt
     return sprite;
   };
   expect(make(wide).isTouching(make(wide))).toBe(true);
+  const atColumnLimit = { ...wide, width: 2 ** 32 - 1 };
+  const atRowLimit = { ...tall, height: 2 ** 32 - 1 };
+  expect(make(atColumnLimit).isTouching(make(atColumnLimit))).toBe(true);
+  expect(make(atRowLimit).isTouching(make(atRowLimit))).toBe(true);
   expect(make(wide).isTouching(make(wide, 128))).toBe(true);
   expect(make(box()).isTouching(make(wide, 128))).toBe(false);
   expect(make(tall).isTouching(make(tall, 0, 128))).toBe(true);

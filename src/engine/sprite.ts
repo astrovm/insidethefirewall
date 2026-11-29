@@ -254,6 +254,18 @@ export class Sprite implements SpriteState {
     if (![left, right, bottom, top].every(Number.isSafeInteger)) return false;
     const cols = right - left + 1, rows = top - bottom + 1;
     if (cols < 1 || rows < 1) return false;
+    // Use native sparse-array iterators for ordinary overlaps. An array cannot hold a wider range.
+    if (cols < 2 ** 32 && rows < 2 ** 32) {
+      const rowIndices = Array(rows);
+      for (const col of Array(cols).keys()) {
+        const x = left + col;
+        for (const row of rowIndices.keys()) {
+          const y = bottom + row;
+          if (this.isOpaqueAt(x, y) && other.isOpaqueAt(x, y)) return true;
+        }
+      }
+      return false;
+    }
     for (const x of pixelRange(left, right)) {
       for (const y of pixelRange(bottom, top)) {
         if (this.isOpaqueAt(x, y) && other.isOpaqueAt(x, y)) return true;
