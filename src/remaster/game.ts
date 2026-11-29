@@ -511,10 +511,12 @@ function sprite(
   rotationStyle: RotationStyle,
   direction = 90,
 ): Sprite {
+  // Stryker disable next-line BooleanLiteral: The game enters the title and hides every sprite before its first frame.
   return new Sprite(name, list, { x, y, size, direction, costume: 0, visible: false, rotationStyle });
 }
 
 export class Game {
+  // Stryker disable next-line StringLiteral: Construction sets the real initial phase in toTitle.
   phase: Phase = "title";
   /** Seconds survived. The HUD shows whole seconds, like the 2013 Time monitor. */
   time = 0;
@@ -531,6 +533,7 @@ export class Game {
   readonly hl3 = sprite("hl3", costumes.hl3, -116, 43, 100, "all around", -75);
   readonly powerUp = sprite("powerUp", powerUpCostumes, 0, GROUND_Y, 300, "don't rotate");
   /** Back to front. */
+  // Stryker disable next-line ArrayDeclaration: toTitle installs the empty layer list before the game is returned.
   layers: Sprite[] = [];
   /** Where sprites were before the last update, for drawing between updates. */
   previous = new Map<Sprite, { x: number; y: number }>();

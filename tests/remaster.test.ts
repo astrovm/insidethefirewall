@@ -120,6 +120,8 @@ describe("starting", () => {
     const game = new Game(seeded(1));
     expect(game.phase).toBe("title");
     expect(game.layers).toEqual([]);
+    expect([game.grabbed, game.replay, game.inside]).toEqual([[], [], []]);
+    expect([game.flying, game.onGround, game.god, game.cheated]).toEqual([false, true, false, false]);
     expect(game.events).toEqual([{ type: "music", playing: false }]);
   });
 
@@ -245,6 +247,7 @@ describe("moving", () => {
     run(game, 0.1, { left: true });
     run(game, 0.1);
     expect(game.player.direction).toBe(-90);
+    expect([game.player.flipX, game.player.rotation]).toEqual([-1, 0]);
   });
 
   test("holding both directions stands still", () => {
