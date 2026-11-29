@@ -3,6 +3,11 @@ import { playerSkin } from "../src/remaster/player-model.ts";
 import { BLEND, fromTurn, Moves, restingJoints, Rig, toQuat, type MoveAt, type RigData } from "../src/remaster/rig.ts";
 import { VIRUS_HEIGHT, virusMesh } from "../src/remaster/virus.ts";
 
+/** Compact fingerprints of the render buffers, rounded below Float32 precision. */
+function bufferDigest(values: ArrayLike<number>): string {
+  return new Bun.CryptoHasher("sha256").update(JSON.stringify(Array.from(values, (n) => Number(n.toFixed(6))))).digest("hex");
+}
+
 const QUARTER: [number, number, number, number] = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
 const STILL: [number, number, number, number] = [0, 0, 0, 1];
 
@@ -92,6 +97,69 @@ describe("a skin on the rig", () => {
 });
 
 describe("the player as a Hit & Run character", () => {
+  test("the skin's topology and output stay stable through translated and blended poses", async () => {
+    const data: RigData = await Bun.file(new URL("../src/assets/player/rig.json", import.meta.url)).json();
+    const skin = playerSkin(data);
+    const player = new Rig(data, skin);
+    expect(Object.fromEntries(Object.entries(skin).map(([name, values]) => [name, bufferDigest(values)]))).toMatchInlineSnapshot(`
+      {
+        "color": "45f7a12e782e8691b44feb2922bc17466819681ef76226279d51e87f139b4040",
+        "indices": "d803ce75b3fe0c36f00da7328fb26da8a821e47809d607f63ed8a934f376869d",
+        "joints": "1f0d2189a7fe9ad448af45387c98aadcce03639c1b890245e3561d7073f7cc48",
+        "normal": "017583856c59bdf7702e4c3c609aac47016008f786ba4762b97dc00c8ab5f5d4",
+        "position": "426b9b0daf165eeffbb8cc4264d6f73c66a9f0286fac10b91dca21a10cbf1898",
+        "weights": "05b46ed18ca6a47eba4c55deb672152f4de796074119ae42b1d6c9cb43d71db9",
+      }
+    `);
+    const poses = [
+      [{ move: "loco_walk", time: -0.23 }, null, 1],
+      [{ move: "jump_kick", time: 0.17 }, { move: "loco_run", time: 0.19 }, 0.32],
+      [{ move: "jump_kick", time: 10 }, { move: "flail", time: 0.79 }, 1],
+      [{ move: "jump_idle_take_off", time: -1 }, { move: "in_car_idle", time: 0.4 }, 0],
+      [{ move: "loco_idle_rest", time: 2.51 }, null, 0.1],
+      [{ move: "jump_idle_in_air", time: 4.09 }, null, 1],
+    ] satisfies [MoveAt, MoveAt | null, number][];
+    expect(poses.map(([now, from, blend]) => {
+      const positions = new Float32Array(skin.position.length);
+      const normals = new Float32Array(skin.normal.length);
+      player.pose(now, from, blend, positions, normals);
+      return { move: now.move, positions: bufferDigest(positions), normals: bufferDigest(normals) };
+    })).toMatchInlineSnapshot(`
+      [
+        {
+          "move": "loco_walk",
+          "normals": "3e6f6a1e31fab4ba175799baa08543a4c27d14becab94f36c754fccab70499ee",
+          "positions": "3799964a51dfa791562a2bb6b661b9408435d09ba1773bc067e50a986ecf215d",
+        },
+        {
+          "move": "jump_kick",
+          "normals": "3e148985fc94767fa3be499581922ea3a7f49491adce949cb089e91bdff02d12",
+          "positions": "91bb14e9566a27c1016eb3eb2b7de7cc46d77f64f3e29d4c967bca1439c44029",
+        },
+        {
+          "move": "jump_kick",
+          "normals": "55d2e9f881cdc921f4f201ccdb5a8c111c53531423cf07c5f02b6243923f52ea",
+          "positions": "08c00e1ee9e85ffe8e7b2d5d097171ea1a3c2e64b3565bafcfb6335e80835ff1",
+        },
+        {
+          "move": "jump_idle_take_off",
+          "normals": "f37ee25c964006421a7e2bcdeb5f09d15bed2d326c10060cd2db3c4cc483ab92",
+          "positions": "cd3266f3e6347423840ac9d6a06da242676e586665744d3b5a35b8e01f38584f",
+        },
+        {
+          "move": "loco_idle_rest",
+          "normals": "ca7eac381bf138deb62919200c3700baa921e4ee984ff494dfb4b5c2e0ad0340",
+          "positions": "38107b56fb7756512864085b595f7f9cc02aef0dd945b1b0bf1489c986bdd96f",
+        },
+        {
+          "move": "jump_idle_in_air",
+          "normals": "f452e55a9b428f11753d55d9a89cb594401b425298dcae8550192b58a06654a5",
+          "positions": "19277e7189cda2e41cd6bab46d007d7272ec58a6af780dc33840a2df2c10258c",
+        },
+      ]
+    `);
+  });
+
   test("hangs a whole skin on the game's skeleton, standing on the floor", async () => {
     const rig: RigData = await Bun.file(new URL("../src/assets/player/rig.json", import.meta.url)).json();
     const skin = playerSkin(rig);
@@ -122,6 +190,34 @@ describe("the player as a Hit & Run character", () => {
 });
 
 describe("the 3D virus", () => {
+  test("waving through a cycle keeps the mesh's topology and pose stable", () => {
+    expect([0, 0.17, 0.43].map((time) => {
+      const mesh = virusMesh(time);
+      return { positions: bufferDigest(mesh.positions.flat()), normals: bufferDigest(mesh.normals.flat()), colors: bufferDigest(mesh.colors.flat()), triangles: bufferDigest(mesh.triangles) };
+    })).toMatchInlineSnapshot(`
+      [
+        {
+          "colors": "d094fe3d6a38c3ec2b973d6eb43bdd3ac0aab233e96b961c0772f326073b4d5e",
+          "normals": "e360f277b7a0316ce608b905cc35eac0491b888af1e8d9c301dfeb5d95e5e58c",
+          "positions": "80e90c6def45354287da3cec73823e32d8d6c0976b77db52c180b3c1d2ec36fd",
+          "triangles": "e408b3557939e129c3a512ab2e839ec14d1dc0fd3ca302930349ed863cb56342",
+        },
+        {
+          "colors": "d094fe3d6a38c3ec2b973d6eb43bdd3ac0aab233e96b961c0772f326073b4d5e",
+          "normals": "e360f277b7a0316ce608b905cc35eac0491b888af1e8d9c301dfeb5d95e5e58c",
+          "positions": "569a14f695f04583b9e8f4dc4bf256632d0813f7e0d671898503e1ef66fa86d5",
+          "triangles": "e408b3557939e129c3a512ab2e839ec14d1dc0fd3ca302930349ed863cb56342",
+        },
+        {
+          "colors": "d094fe3d6a38c3ec2b973d6eb43bdd3ac0aab233e96b961c0772f326073b4d5e",
+          "normals": "e360f277b7a0316ce608b905cc35eac0491b888af1e8d9c301dfeb5d95e5e58c",
+          "positions": "7d7379706259216085bf74b1ba126b88b0c8ca99b7d323b2b3a3310c4bcd9494",
+          "triangles": "e408b3557939e129c3a512ab2e839ec14d1dc0fd3ca302930349ed863cb56342",
+        },
+      ]
+    `);
+  });
+
   test("is a whole shape, as tall as its pixel art, with legs that wiggle", () => {
     const mesh = virusMesh(0);
     expect(mesh.normals.length).toBe(mesh.positions.length);

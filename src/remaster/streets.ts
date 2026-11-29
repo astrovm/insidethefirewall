@@ -138,14 +138,14 @@ export function cellCoins(i: number, j: number): Coin[] {
   const count = 5 + Math.floor(cellRandom(i, j, 200) * 4);
   const start = FIRST_CELL_Z + j * CELL + (cellRandom(i, j, 201) - 0.5) * (CELL - 600);
   const lane = cellRandom(i, j, 202) < 0.5 ? -LANE : LANE;
-  for (let k = 0; k < count; k++) coins.push({ id: `${i},${j},${k}`, x: roadX(i) + lane, y: COIN_HOVER, z: start + k * 70 });
+  for (const k of Array(count).keys()) coins.push({ id: `${i},${j},${k}`, x: roadX(i) + lane, y: COIN_HOVER, z: start + k * 70 });
   const ramp = cellRamp(i, j);
   if (ramp) {
     // Where a car leaving the ramp at about 70 km/h flies, a little over its body.
     const [sin, cos] = [Math.sin(ramp.heading), Math.cos(ramp.heading)];
     const speed = 20;
     const rise = (speed * ramp.height) / ramp.length;
-    for (let k = 0; k < 5; k++) {
+    for (const k of Array(5).keys()) {
       const t = 0.15 + k * 0.15;
       const out = ramp.length + speed * t * METER;
       const y = ramp.height + (rise * t - 8 * t * t) * METER + 0.8 * METER;
@@ -306,7 +306,8 @@ export function trafficGone(traffic: Traffic, x: number, z: number): boolean {
 /** A crash hurts a traffic car and knocks it out of its lane when it's hard enough. Returns whether it wrecked it. */
 export function hitTraffic(traffic: Traffic, impulse: number): boolean {
   const damage = crashDamage(impulse);
-  if (damage > 0) traffic.loose = true;
+  if (damage <= 0) return false;
+  traffic.loose = true;
   return damageCar(traffic.car, damage, TRAFFIC_HIT_POINTS);
 }
 

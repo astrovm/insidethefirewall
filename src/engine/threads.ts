@@ -21,7 +21,7 @@ export class Scheduler {
    */
   start(owner: string, key: object, make: () => Script, restart: boolean): Thread | null {
     const index = this.threads.findIndex((thread) => thread.key === key && !thread.done);
-    const existing = index >= 0 ? this.threads[index] : undefined;
+    const existing = this.threads[index];
     if (existing && !restart) return null;
     const thread: Thread = { owner, key, script: make(), done: false };
     if (existing) {
@@ -35,9 +35,10 @@ export class Scheduler {
 
   /** Runs every thread until it yields. Threads started now also run this frame. */
   step(): void {
-    for (let i = 0; i < this.threads.length; i++) {
+    for (let i = 0; ; i++) {
       const thread = this.threads[i];
-      if (!thread || thread.done) continue;
+      if (!thread) break;
+      if (thread.done) continue;
       this.current = thread;
       if (thread.script.next().done) thread.done = true;
     }

@@ -374,6 +374,17 @@ describe("pixel masks", () => {
     const sprite = masked();
     expect(sprite.isOpaqueAt(0.9, -2.6)).toBe(false);
     expect(sprite.isOpaqueAt(5.1, -2.1)).toBe(false);
+    expect(sprite.isOpaqueAt(1.1, -1.9)).toBe(false);
+    expect(sprite.isOpaqueAt(1.1, -5.1)).toBe(false);
+  });
+
+  test("collision scans finish with degenerate and non-finite bounds", () => {
+    const a = dot(box());
+    expect(a.isTouching(dot(box(), { y: -40 }))).toBe(false);
+    expect(a.isTouching(dot(box(), { x: 40 }))).toBe(false);
+    expect(a.isTouching(dot(box(), { x: Infinity }))).toBe(false);
+    expect(a.isTouching(dot(box(), { y: -Infinity }))).toBe(false);
+    expect(a.isTouching(dot(box(), { y: NaN }))).toBe(false);
   });
 
   test("without a mask, the opaque area is a box that includes its top-left edge only", () => {

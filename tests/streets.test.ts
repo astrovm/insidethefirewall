@@ -286,6 +286,39 @@ describe("traffic", () => {
 });
 
 describe("the engine's sound", () => {
+  test("exact shift and speed boundaries keep the right gear", () => {
+    expect(gearFor(1.2, 0, 0)).toBe(0);
+    expect(gearFor(76.8, 70, 1)).toBe(1);
+    expect(gearFor(114, 110, 2)).toBe(2);
+    expect(gearFor(119, 119, 1)).toBe(1);
+    expect(gearFor(130, 119, 1)).toBe(3);
+    expect(gearPitch(3, 117)).toBeCloseTo(1.6, 9);
+    expect(gearPitch(2, 95.4)).toBeCloseTo(1.495, 9);
+  });
+
+  test("reverse, flight and a power slide change the engine pitch without a gear change", () => {
+    const motor = new Motor();
+    const car = parkedCar(0, 0);
+    expect(motor.update(car, false, 1)).toBeCloseTo(0.46, 9);
+    car.vz = 25 / 3.6 * 32;
+    car.speed = -1;
+    expect(motor.update(car, true, 1)).toBeCloseTo(0.81351852, 6);
+    expect(motor.gear).toBe(1);
+    car.speed = -2;
+    expect(motor.update(car, true, 1)).toBeCloseTo(0.935, 9);
+    expect(motor.gear).toBe(0);
+    car.vz = 60 / 3.6 * 32;
+    expect(motor.update(car, true, 1)).toBeCloseTo(1.37, 9);
+    car.speed = 20;
+    car.airborne = true;
+    expect(motor.update(car, true, 0.05)).toBeCloseTo(1.47, 9);
+    expect(motor.update(car, false, 0.05)).toBeCloseTo(1.37, 9);
+    expect(motor.update(car, false, 1)).toBeCloseTo(0.6, 9);
+    car.airborne = false;
+    car.skid = 0.4;
+    expect(motor.update(car, true, 1)).toBeCloseTo(1.15, 9);
+    expect(motor.gear).toBe(0);
+  });
   test("shifts up with speed, never down while speeding up", () => {
     // Homer's car: second gear from 64% of its 120 km/h, third from 95%.
     expect(gearFor(0, 0, 0)).toBe(0);

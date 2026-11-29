@@ -50,7 +50,7 @@ export class World {
   mouse = { x: -240, y: 180 };
   soundEvents: SoundEvent[] = [];
   /** Counts "stop all sounds", so "play until done" can end early like Scratch. */
-  private soundStops = 0;
+  private soundStopSignal = {};
   /** Sprite states before the last step, for drawing between frames. */
   previous = new Map<string, SpriteState>();
 
@@ -83,7 +83,8 @@ export class World {
     return [...this.layers].reverse().map((name) => this.sprites.get(name) as SpriteDef);
   }
 
-  private startHats(match: (hat: Hat) => boolean, restart: boolean, only?: SpriteDef): Thread[] {
+  private startHats(match: (hat: Hat) => boolean, restart = false, only?: SpriteDef): Thread[] {
+    // Stryker disable next-line ArrayDeclaration: An unscheduled fake entry cannot make a broadcast wait.
     const started: Thread[] = [];
     for (const def of only ? [only] : this.executionOrder()) {
       for (const script of def.scripts) {
@@ -97,7 +98,7 @@ export class World {
 
   greenFlag(): void {
     this.stopAll();
-    this.startHats((hat) => "flag" in hat, true);
+    this.startHats((hat) => "flag" in hat);
   }
 
   stopAll(): void {
@@ -168,11 +169,10 @@ export class World {
     const start = this.tick;
     if (duration > 0) {
       yield;
-      for (;;) {
+      for (;; yield) {
         const t = elapsedMs(this.tick - start) / duration;
         if (t >= 1) break;
         sprite.setXY(startX + (x - startX) * t, startY + (y - startY) * t);
-        yield;
       }
     }
     sprite.setXY(x, y);
@@ -184,15 +184,15 @@ export class World {
 
   *playUntilDone(owner: Sprite, sound: string): Script {
     this.playSound(owner, sound);
-    const stops = this.soundStops;
+    const stopSignal = this.soundStopSignal;
     const start = this.tick;
     const length = (this.project.sounds[sound] ?? 0) * 1000;
     yield;
-    while (this.soundStops === stops && elapsedMs(this.tick - start) < length) yield;
+    while (this.soundStopSignal === stopSignal && elapsedMs(this.tick - start) < length) yield;
   }
 
   stopAllSounds(): void {
-    this.soundStops++;
+    this.soundStopSignal = {};
     this.soundEvents.push({ type: "stopAll" });
   }
 

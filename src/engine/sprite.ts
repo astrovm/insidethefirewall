@@ -105,7 +105,8 @@ export class Sprite implements SpriteState {
   toStage(u: number, v: number, x = this.x, y = this.y): [number, number] {
     const costume = this.currentCostume;
     const scale = this.size / 100;
-    const ax = (u - costume.centerX) * scale * this.flipX;
+    const dx = (u - costume.centerX) * scale;
+    const ax = this.flipX < 0 ? -dx : dx;
     const ay = -(v - costume.centerY) * scale;
     const cos = Math.cos(this.rotation);
     const sin = Math.sin(this.rotation);
@@ -122,7 +123,7 @@ export class Sprite implements SpriteState {
     const sin = Math.sin(this.rotation);
     const ax = dx * cos - dy * sin;
     const ay = dx * sin + dy * cos;
-    return [ax / (scale * this.flipX) + costume.centerX, -ay / scale + costume.centerY];
+    return [(this.flipX < 0 ? -ax : ax) / scale + costume.centerX, -ay / scale + costume.centerY];
   }
 
   private boundsOf(left: number, top: number, right: number, bottom: number): Bounds {
@@ -198,27 +199,24 @@ export class Sprite implements SpriteState {
 
   ifOnEdgeBounce(): void {
     const b = this.bounds();
-    const distances: [string, number][] = [
+    const distances = [
       ["left", Math.max(0, STAGE_WIDTH / 2 + b.left)],
       ["top", Math.max(0, STAGE_HEIGHT / 2 - b.top)],
       ["right", Math.max(0, STAGE_WIDTH / 2 - b.right)],
       ["bottom", Math.max(0, STAGE_HEIGHT / 2 + b.bottom)],
-    ];
-    let nearest = "";
-    let min = Infinity;
-    for (const [edge, distance] of distances) {
-      if (distance < min) {
-        min = distance;
-        nearest = edge;
-      }
+    ] as const;
+    let nearest: (typeof distances)[number] = distances[0];
+    for (const [edge, distance] of distances.slice(1)) {
+      if (distance < nearest[1]) nearest = [edge, distance];
     }
-    if (min > 0) return;
+    if (nearest[1] > 0) return;
+    const edgeToBounce = nearest[0];
     const radians = ((90 - this.direction) * Math.PI) / 180;
     let dx = Math.cos(radians);
     let dy = -Math.sin(radians);
-    if (nearest === "left") dx = Math.max(0.2, Math.abs(dx));
-    else if (nearest === "top") dy = Math.max(0.2, Math.abs(dy));
-    else if (nearest === "right") dx = -Math.max(0.2, Math.abs(dx));
+    if (edgeToBounce === "left") dx = Math.max(0.2, Math.abs(dx));
+    else if (edgeToBounce === "top") dy = Math.max(0.2, Math.abs(dy));
+    else if (edgeToBounce === "right") dx = -Math.max(0.2, Math.abs(dx));
     else dy = -Math.max(0.2, Math.abs(dy));
     this.setDirection((Math.atan2(dy, dx) * 180) / Math.PI + 90);
     this.setXY(this.x, this.y);
@@ -240,7 +238,8 @@ export class Sprite implements SpriteState {
     }
     const i = Math.floor((u - costume.x) * mask.scale);
     const j = Math.floor((v - costume.y) * mask.scale);
-    return i >= 0 && j >= 0 && i < mask.width && j < mask.height && mask.data[j * mask.width + i] === 1;
+    // Data has exactly one entry per mask pixel. The column check prevents wrapping to another row.
+    return i >= 0 && i < mask.width && mask.data[j * mask.width + i] === 1;
   }
 
   /** Pixel-perfect touching. Hidden sprites never touch anything, as in Scratch. */
@@ -252,9 +251,11 @@ export class Sprite implements SpriteState {
     const right = Math.ceil(Math.min(a.right, b.right));
     const bottom = Math.floor(Math.max(a.bottom, b.bottom));
     const top = Math.ceil(Math.min(a.top, b.top));
-    if (left > right || bottom > top) return false;
-    for (let x = left; x <= right; x++) {
-      for (let y = bottom; y <= top; y++) {
+    if (![left, right, bottom, top].every(Number.isSafeInteger)) return false;
+    const xs = Array.from({ length: right - left + 1 }, (_, i) => left + i);
+    const ys = Array.from({ length: top - bottom + 1 }, (_, i) => bottom + i);
+    for (const x of xs) {
+      for (const y of ys) {
         if (this.isOpaqueAt(x, y) && other.isOpaqueAt(x, y)) return true;
       }
     }
@@ -285,16 +286,15 @@ export function applyMask(costume: Costume, rgba: Uint8ClampedArray, width: numb
   let minY = height;
   let maxX = -1;
   let maxY = -1;
-  for (let j = 0; j < height; j++) {
-    for (let i = 0; i < width; i++) {
-      if ((rgba[(j * width + i) * 4 + 3] ?? 0) > 0) {
-        data[j * width + i] = 1;
-        if (i < minX) minX = i;
-        if (i > maxX) maxX = i;
-        if (j < minY) minY = j;
-        if (j > maxY) maxY = j;
-      }
-    }
+  for (const [pixel] of data.entries()) {
+    if (!(rgba[pixel * 4 + 3]! > 0)) continue;
+    data[pixel] = 1;
+    const i = pixel % width;
+    const j = Math.floor(pixel / width);
+    minX = Math.min(minX, i);
+    maxX = Math.max(maxX, i);
+    minY = Math.min(minY, j);
+    maxY = Math.max(maxY, j);
   }
   costume.mask = { width, height, scale, data };
   if (maxX >= 0 && !costume.opaque) {

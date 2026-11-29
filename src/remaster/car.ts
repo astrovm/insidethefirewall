@@ -389,7 +389,8 @@ export function crashIntoRound(car: Car, x: number, z: number, r: number): Crash
   let [na, nl] = [ca - across, cl - along];
   let distance = Math.hypot(na, nl);
   if (distance >= r) return null;
-  if (distance === 0) {
+  const insideBody = distance === 0;
+  if (insideBody) {
     // The center is inside. Move the whole face past it, then another radius.
     const [toSide, toEnd] = [HALF_WIDTH - Math.abs(across), HALF_LENGTH - Math.abs(along)];
     if (toSide < toEnd) {
@@ -404,10 +405,12 @@ export function crashIntoRound(car: Car, x: number, z: number, r: number): Crash
     }
   } else [na, nl] = [na / distance, nl / distance];
   const [nx, nz] = [na * cos + nl * sin, nl * cos - na * sin];
-  const [px, pz] = carPoint(car, ca, cl - CENTER_AHEAD);
+  let [px, pz] = carPoint(car, ca, cl - CENTER_AHEAD);
   const push = r - distance;
   car.x += nx * push;
   car.z += nz * push;
+  // An embedded prop first touches the face where we moved it, on the prop's surface.
+  if (insideBody) [px, pz] = carPoint(car, ca, cl - CENTER_AHEAD);
   const impulse = bounce(car, null, px, pz, nx, nz);
   return { impulse, x: px, z: pz };
 }

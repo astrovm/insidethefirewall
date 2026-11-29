@@ -1175,14 +1175,15 @@ export class Game {
         traffic.loose = true;
       }
     }
-    for (let a = 0; a < third.traffic.length; a++) {
-      for (let b = a + 1; b < third.traffic.length; b++) {
-        const crash = crashCars(third.traffic[a]!.car, third.traffic[b]!.car);
-        if (crash && crash.impulse > 3000) for (const t of [third.traffic[a]!, third.traffic[b]!]) if (hitTraffic(t, crash.impulse)) t.car.wrecked = 0;
+    for (const [i, a] of third.traffic.entries()) {
+      for (const b of third.traffic.slice(i + 1)) {
+        const crash = crashCars(a.car, b.car);
+        if (crash && crash.impulse > 3000) for (const t of [a, b]) if (hitTraffic(t, crash.impulse)) t.car.wrecked = 0;
       }
     }
     third.traffic = third.traffic.filter((t) => !trafficGone(t, p.x, p.z));
-    while (third.traffic.length < TRAFFIC_COUNT) third.traffic.push(spawnTraffic(p.x, p.z, this.random));
+    const missing = Math.max(0, TRAFFIC_COUNT - third.traffic.length);
+    for (const _ of Array(missing).keys()) third.traffic.push(spawnTraffic(p.x, p.z, this.random));
     third.sparks = third.sparks.filter((s) => third.time - s.time < SPARKS_LAST);
     third.blasts = third.blasts.filter((b) => third.time - b.time < BLAST_LAST);
     third.splats = third.splats.filter((s) => third.time - s.time < SPARKS_LAST);
@@ -1529,7 +1530,8 @@ export class Game {
     // Every kind once, in a random order, before any comes again.
     if (this.bag.length === 0) {
       this.bag = [...POWER_UPS];
-      for (let i = this.bag.length - 1; i > 0; i--) {
+      for (const offset of Array(this.bag.length - 1).keys()) {
+        const i = this.bag.length - 1 - offset;
         const j = Math.floor(this.random() * (i + 1));
         [this.bag[i], this.bag[j]] = [this.bag[j]!, this.bag[i]!];
       }

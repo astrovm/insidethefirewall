@@ -1,0 +1,135 @@
+import { expect, test } from "bun:test";
+import { brickTop, DT, Game, noInput, type Input } from "../src/remaster/game.ts";
+
+function bonus(left = 0, draw = 0.9) {
+  const game = new Game(() => draw);
+  game.start();
+  game.player.setXY(left, -100);
+  game.cheat("ball");
+  const round = game.breakout;
+  if (!round) throw new Error("Expected the ball to start the bonus round");
+  game.events.length = 0;
+  return { game, round, tick: (input: Partial<Input> = {}) => game.update({ ...noInput, ...input }) };
+}
+
+test("the bonus hides the room and launches only when the bricks are ready or the wait ends", () => {
+  const { round, game, tick } = bonus(230);
+  expect([game.player.visible, game.virus.visible, game.monitor.visible]).toEqual([false, false, false]);
+  expect(round.bricks).toEqual(Array(32).fill(true));
+  expect(round.broken).toBe(0);
+  tick({ right: true, jumpPressed: true });
+  expect(round.paddle).toBe(204);
+  expect(round.ball).toEqual({ x: 204, y: -108, vx: 0, vy: 0, stuck: true });
+  round.time = 0.8 - DT;
+  tick({ left: true, jumpPressed: true });
+  expect(round.ball.stuck).toBe(false);
+  expect(round.ball.x).toBe(200);
+  expect(round.ball.vx).toBeCloseTo(-115.062129265, 8);
+  expect(round.ball.vy).toBeCloseTo(210.619814854, 8);
+
+  for (const [draw, sign] of [[0.1, -1], [0.5, 1]] as const) {
+    const staying = bonus(-230, draw);
+    staying.round.time = 1.4 - 2 * DT;
+    staying.tick({ left: true });
+    expect(staying.round.ball).toMatchObject({ x: -204, stuck: true });
+    staying.round.time = 1.4 - DT;
+    staying.tick();
+    expect(staying.round.ball.stuck).toBe(false);
+    expect(Math.sign(staying.round.ball.vx)).toBe(sign);
+  }
+});
+
+test("the ball bounces off both sides and the ceiling, staying inside the room", () => {
+  for (const sign of [-1, 1]) {
+    const { round, tick } = bonus();
+    round.bricks.fill(false);
+    Object.assign(round.ball, { x: sign * 230, y: 20, vx: sign * 240, vy: 0, stuck: false });
+    tick();
+    expect([round.ball.x, round.ball.vx, round.ball.y]).toEqual([sign * 231, -sign * 240, 20]);
+  }
+  const { round, tick } = bonus();
+  round.bricks.fill(false);
+  Object.assign(round.ball, { x: 0, y: 170, vx: 0, vy: 240, stuck: false });
+  tick();
+  expect([round.ball.y, round.ball.vy]).toEqual([171, -240]);
+});
+
+test("brick hits depend on the approach, and every eighth brick gives one heart", () => {
+  expect([0, 7, 8, 16, 31].map(brickTop)).toEqual([170, 170, 154, 138, 122]);
+  for (const [coords, axis] of [
+    [[-178, 162, 240, 0], "vx"], [[-102, 162, -240, 0], "vx"], [[-140, 144, 0, 240], "vy"],
+  ] as const) {
+    const { game, round, tick } = bonus();
+    round.bricks.fill(false);
+    round.bricks[1] = true;
+    round.broken = 7;
+    const [x, y, vx, vy] = coords;
+    Object.assign(round.ball, { x, y, vx, vy, stuck: false });
+    tick();
+    expect(round.bricks[1]).toBe(false);
+    expect(round.broken).toBe(8);
+    expect(game.health).toBe(2);
+    expect(round.ball[axis]).toBeCloseTo(axis === "vx" ? -Math.sign(vx) * 268 : -268, 8);
+    expect(game.events).toContainEqual({ type: "brick", x: round.ball.x, y: round.ball.y, heart: true });
+  }
+  for (const [x, contact] of [[-179, false], [-178, true]] as const) {
+    const { game, round, tick } = bonus();
+    round.bricks.fill(false);
+    round.bricks[1] = true;
+    game.health = 5;
+    Object.assign(round.ball, { x, y: 162, vx: 240, vy: 0, stuck: false });
+    tick();
+    expect(round.broken).toBe(Number(contact));
+    expect(game.health).toBe(5);
+  }
+});
+
+test("the paddle bounces descending balls, with a wider angle toward each edge", () => {
+  for (const x of [-45, -30, 0, 34, 45, 46]) {
+    const { game, round, tick } = bonus();
+    Object.assign(round.ball, { x, y: -107, vx: 0, vy: -240, stuck: false });
+    tick();
+    if (x === 46) {
+      expect(round.ball.vy).toBe(-240);
+      expect(game.events).toEqual([]);
+      continue;
+    }
+    expect(round.ball.y).toBe(-108);
+    expect(round.ball.vy).toBeGreaterThan(0);
+    expect(Math.atan2(round.ball.vx, round.ball.vy)).toBeCloseTo(Math.max(-1, Math.min(1, x / 36)) * 1.05, 9);
+    expect(game.events).toEqual([{ type: "paddle" }]);
+  }
+  const fromUnder = bonus();
+  Object.assign(fromUnder.round.ball, { x: 0, y: -113, vx: 0, vy: -240, stuck: false });
+  fromUnder.tick();
+  expect(fromUnder.round.ball.vy).toBe(-240);
+  expect(fromUnder.game.events).toEqual([]);
+});
+
+test("a lost ball or expired power brings the room back, while a clear rewards hearts and a shield", () => {
+  for (const reason of ["fall", "expired", "cleared"] as const) {
+    const { game, round, tick } = bonus(31);
+    game.health = 1;
+    if (reason === "expired") game.powers.ball = 0;
+    if (reason === "cleared") {
+      round.broken = 31;
+      round.bricks.fill(false);
+      round.bricks[1] = true;
+      Object.assign(round.ball, { x: -140, y: 144, vx: 0, vy: 240, stuck: false });
+    }
+    if (reason === "fall") {
+      Object.assign(round.ball, { x: 60, y: -150, vx: 0, vy: -240, stuck: false });
+      tick();
+      expect(game.breakout).not.toBeNull();
+    }
+    tick();
+    expect(game.breakout).toBeNull();
+    expect(game.layers.filter((sprite) => sprite.visible).map((sprite) => sprite.name)).toEqual(["player", "monitor", "virus"]);
+    expect([game.player.x, game.player.y, game.player.currentCostume.name]).toEqual([31, -100, "normal"]);
+    expect(game.powers.ball).toBe(0);
+    expect(game.invincible).toBe(1);
+    expect(game.health).toBe(reason === "cleared" ? 5 : 1);
+    expect(game.powers.shield).toBeCloseTo(reason === "cleared" ? 3 - DT : 0, 9);
+    expect(game.events).toContainEqual({ type: "breakoutEnd", cleared: reason === "cleared" });
+  }
+});

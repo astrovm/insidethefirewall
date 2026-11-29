@@ -47,6 +47,7 @@ type Vec = [number, number, number];
 /** How long one move takes to blend into the next. */
 export const BLEND = 0.15;
 const LOOPING = new Set<Move>(["loco_idle_rest", "loco_walk", "loco_run", "jump_idle_in_air", "flail", "in_car_idle"]);
+const FOUR = [0, 1, 2, 3] as const;
 
 export class Rig {
   readonly skin: Skin;
@@ -60,6 +61,7 @@ export class Rig {
   private readonly animations: RigData["animations"];
   /** Each bone's matrix this pose, from the model as modeled to posed. */
   private readonly skinning: Float32Array;
+  private readonly vertices: Uint32Array;
 
   constructor(data: RigData, skin: Skin) {
     this.skin = skin;
@@ -70,6 +72,7 @@ export class Rig {
     this.unbind = new Float32Array(data.bones.length * 16);
     for (let i = 0; i < data.bones.length; i++) this.unbind.set(invert(world.subarray(i * 16, i * 16 + 16)), i * 16);
     this.skinning = new Float32Array(data.bones.length * 16);
+    this.vertices = Uint32Array.from({ length: skin.position.length / 3 }, (_, i) => i);
     this.fast = { position: new Float32Array(skin.position), normal: new Float32Array(skin.normal), joints: new Uint8Array(skin.joints), weights: new Float32Array(skin.weights) };
   }
 
@@ -93,11 +96,12 @@ export class Rig {
     for (let i = 0; i < this.parents.length; i++) multiplyInto(this.skinning, i * 16, world, i * 16, this.unbind, i * 16);
     const m = this.skinning;
     const { position, normal, joints, weights } = this.fast;
-    for (let v = 0, at = 0; v < position.length / 3; v++, at += 3) {
+    for (const v of this.vertices) {
+      const at = v * 3;
       const x = position[at]!, y = position[at + 1]!, z = position[at + 2]!;
       const nx = normal[at]!, ny = normal[at + 1]!, nz = normal[at + 2]!;
       let px = 0, py = 0, pz = 0, qx = 0, qy = 0, qz = 0;
-      for (let k = 0; k < 4; k++) {
+      for (const k of FOUR) {
         const w = weights[v * 4 + k]!;
         if (w === 0) continue;
         const b = joints[v * 4 + k]! * 16;
@@ -132,7 +136,10 @@ export class Rig {
     for (const track of animation.tracks) {
       const { times, values } = track;
       let k = 0;
-      while (k < times.length - 1 && times[k + 1]! <= t) k++;
+      for (const boundary of times.slice(1)) {
+        if (boundary > t) break;
+        k += 1;
+      }
       const next = Math.min(k + 1, times.length - 1);
       const part = next === k ? 0 : Math.min(1, (t - times[k]!) / (times[next]! - times[k]!));
       if (track.kind === "quaternion") {
@@ -248,10 +255,10 @@ export function fromTurn([x, y, z, w]: Quat, [tx, ty, tz]: Vec): Float32Array {
 /** `out` at `o` becomes `a` at `ai` times `b` at `bi`. `out` can be `a`. */
 function multiplyInto(out: Float32Array, o: number, a: Float32Array, ai: number, b: Float32Array, bi: number): void {
   const r = new Float32Array(16);
-  for (let col = 0; col < 4; col++) {
-    for (let row = 0; row < 4; row++) {
+  for (const col of FOUR) {
+    for (const row of FOUR) {
       let sum = 0;
-      for (let k = 0; k < 4; k++) sum += a[ai + k * 4 + row]! * b[bi + col * 4 + k]!;
+      for (const k of FOUR) sum += a[ai + k * 4 + row]! * b[bi + col * 4 + k]!;
       r[col * 4 + row] = sum;
     }
   }

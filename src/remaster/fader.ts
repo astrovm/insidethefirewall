@@ -30,7 +30,7 @@ export class Fader {
       if (this.value < 1) return;
       this.change = null;
       change();
-    } else {
+    } else if (this.value > 0) {
       this.value = Math.max(0, this.value - seconds / FADE_IN);
     }
   }

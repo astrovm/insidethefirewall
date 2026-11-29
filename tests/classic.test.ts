@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { World } from "../src/engine/world.ts";
-import { createClassic } from "../src/game/classic.ts";
+import { costumes, createClassic } from "../src/game/classic.ts";
 import { newWorld, press, run, runUntil, soundsPlayed, startGame, touchPlayer } from "./support.ts";
 
 /** A world where every "pick random" gives the same share of its range. */
@@ -30,6 +30,16 @@ function holdR(world: World): void {
 }
 
 describe("title screen", () => {
+  test("the crouch costume uses sharp pixels while the title and HL3 bitmaps stay smooth", () => {
+    const world = newWorld();
+    expect(world.project.stage.name).toBe("stage");
+    expect(world.sprite("player").costumes.find((costume) => costume.name === "crouch")?.smooth).toBe(false);
+    expect([world.sprite("title").currentCostume.name, world.sprite("title").currentCostume.smooth]).toEqual(["title", true]);
+    expect([world.sprite("hl3").currentCostume.name, world.sprite("hl3").currentCostume.smooth]).toEqual(["hl3", true]);
+    expect([costumes.virus[0]?.name, costumes.gameOver[0]?.name, costumes.pickup[0]?.name]).toEqual(["virus", "game-over", "pickup"]);
+    expect([world.sprite("play").x, world.sprite("play").y]).toEqual([-5, 20]);
+  });
+
   test("before the green flag, the monitors are hidden as saved", () => {
     expect(new World(createClassic()).monitors).toEqual({ health: false, time: false });
   });

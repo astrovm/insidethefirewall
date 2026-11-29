@@ -865,19 +865,20 @@ describe("power-ups", () => {
     parkVirus(game);
     game.invincible = Infinity;
     game.player.setXY(-230, GROUND_Y);
-    let last = -1;
-    for (let i = 0; i < Math.round(3000 / DT); i++) {
-      const before = [game.powerUp.visible, game.pickup.visible];
+    const schedule = game as unknown as { dropTimer: number };
+    // Jump to each drop's due frame. Separate tests cover the real countdown.
+    for (let i = 0; i < 256; i++) {
+      game.powerUp.visible = false;
+      game.pickup.visible = false;
+      schedule.dropTimer = DT;
       game.update(noInput);
       game.health = 1;
-      const powerUp = game.powerUp.visible && !before[0];
-      const penguin = game.pickup.visible && !before[1];
-      expect(powerUp && penguin).toBe(false);
+      const powerUp = game.powerUp.visible;
+      const penguin = game.pickup.visible;
+      expect(Number(powerUp) + Number(penguin)).toBe(1);
       if (powerUp) kinds.add(game.powerUpKind);
-      if (!powerUp && !penguin) continue;
       [penguins, powerUps] = [penguins + Number(penguin), powerUps + Number(powerUp)];
-      if (last >= 0) gaps.push(game.time - last);
-      last = game.time;
+      gaps.push(schedule.dropTimer);
     }
     expect([...kinds].sort()).toEqual([...POWER_UPS].sort());
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(10 - 1e-6);
@@ -1270,6 +1271,13 @@ describe("screen", () => {
     expect(fader.value).toBe(1);
     fader.update(0.3);
     expect(fader.value).toBe(0);
+  });
+
+  test("a frame timestamp before the clock starts does not darken the idle title", () => {
+    const fader = new Fader();
+    fader.update(-0.012);
+    expect(fader.value).toBe(0);
+    expect(fader.busy).toBe(false);
   });
 
   test("an immediate screen change cancels a queued fade and leaves the next one usable", () => {
@@ -2090,6 +2098,11 @@ describe("the 3D world", () => {
 
   test("the shapes near a point are as tall as they're drawn", () => {
     expect([shapeTop("box", 40), shapeTop("cone", 40), shapeTop("cylinder", 40), shapeTop("sphere", 40)]).toEqual([56, 100, 56, 80]);
+    const nearby = shapesNear(3 * THIRD_CELL, 2 * THIRD_CELL);
+    expect(nearby.some((shape) => shape.kind === "cone")).toBe(true);
+    for (const shape of nearby) {
+      expect(shape.top).toBeCloseTo(shape.kind === "cone" ? shape.r * 2.5 : shape.r * 1.4, 9);
+    }
     expect(shapesNear(0, 600).filter((shape) => shape.z >= 520 && shape.z <= 920 && Math.abs(shape.x) <= 370)).toEqual([
       { kind: "box", x: -340, z: 660, r: 64, top: 90 },
       { kind: "cone", x: 300, z: 780, r: 46, top: 120 },

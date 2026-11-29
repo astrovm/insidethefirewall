@@ -146,26 +146,37 @@ test("glancing crashes transfer sideways velocity and spin to both bodies", () =
 test("one push frees the sedan when a round prop starts inside its body", () => {
   const car = parkedCar(0, 0);
   const hit = crashIntoRound(car, 30, 14, 11);
-  expect(hit).toMatchObject({ x: 35.2, z: 14, impulse: 0 });
+  expect(hit).toMatchObject({ x: 19, z: 14, impulse: 0 });
   expect(car.x).toBeCloseTo(-16.2, 8);
   expect(car.z).toBe(0);
 
   const left = parkedCar(0, 0);
-  expect(crashIntoRound(left, -30, 14, 11)?.x).toBeCloseTo(-35.2, 9);
+  expect(crashIntoRound(left, -30, 14, 11)?.x).toBeCloseTo(-19, 9);
   expect(left.x).toBeCloseTo(16.2, 9);
 
   const tail = parkedCar(0, 0);
-  expect(crashIntoRound(tail, -3, -100, 9)?.z).toBeCloseTo(-107.2, 8);
+  expect(crashIntoRound(tail, -3, -100, 9)?.z).toBeCloseTo(-91, 8);
   expect(tail.z).toBeCloseTo(16.2, 8);
   expect(tail.x).toBe(0);
 
   const center = parkedCar(0, 0);
-  expect(crashIntoRound(center, 0, 0, 8)?.x).toBeCloseTo(HALF_WIDTH, 9);
+  expect(crashIntoRound(center, 0, 0, 8)?.x).toBeCloseTo(-8, 9);
   expect(center.x).toBeCloseTo(-43.2, 9);
   const front = parkedCar(0, 0);
-  expect(crashIntoRound(front, HALF_WIDTH - 16, HALF_LENGTH - 16 - CENTER_AHEAD, 10)?.z).toBeCloseTo(64, 9);
+  expect(crashIntoRound(front, HALF_WIDTH - 16, HALF_LENGTH - 16 - CENTER_AHEAD, 10)?.z).toBeCloseTo(38, 9);
   expect(front.z).toBeCloseTo(-26, 9);
   expect(crashIntoRound(parkedCar(0, 0), 0, 80, 16)).toBeNull();
+});
+
+test("a spin over the first cylinder rebounds at the separated face without damage", () => {
+  const car = { ...parkedCar(-110, 920), vx: 100, vz: 88, spin: 2.5 };
+  const crash = crashIntoRound(car, -110, 920, 52);
+  if (!crash) throw new Error("Expected the car to hit the cylinder");
+  expect(crash.x).toBeCloseTo(-162, 9);
+  expect(crash.z).toBe(920);
+  expect(crash.impulse).toBeCloseTo(5859.375, 8);
+  expect(crashDamage(crash.impulse)).toBe(0);
+  expect([car.vx, car.vz, car.spin]).toEqual([-25, 88, 2.5]);
 });
 
 test("a small barrier inside the sedan needs one push to clear its whole width", () => {

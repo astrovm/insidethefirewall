@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Sprite } from "../src/engine/sprite.ts";
 import { World, type ScriptDef } from "../src/engine/world.ts";
+import { Scheduler } from "../src/engine/threads.ts";
 
 function worldWith(scripts: ScriptDef[], extra: ScriptDef[] = []): World {
   const sprite = (name: string) =>
@@ -22,6 +23,38 @@ function worldWith(scripts: ScriptDef[], extra: ScriptDef[] = []): World {
 }
 
 describe("Scratch thread timing", () => {
+  test("old thread handles stop even when a broadcast replaces them before the next frame", () => {
+    const scheduler = new Scheduler();
+    const key = {};
+    function* stillRunning() { yield; yield; }
+    const first = scheduler.start("a", key, stillRunning, true);
+    const next = scheduler.start("a", key, stillRunning, true);
+    if (!first || !next) throw new Error("Expected both scripts to start");
+    expect(first.done).toBe(true);
+    expect(next.done).toBe(false);
+    scheduler.stopAll();
+    expect(next.done).toBe(true);
+    expect(scheduler.isRunning(next)).toBe(false);
+  });
+
+  test("reset clears the prior frame, restores sprites, and stops their running scripts", () => {
+    const world = worldWith([{ hat: { flag: true }, run: function* (w, sprite) {
+      sprite.setXY(60, 21);
+      yield;
+      w.vars.n = 99;
+    } }]);
+    expect(world.soundEvents).toEqual([]);
+    world.greenFlag();
+    world.step();
+    expect(world.previous.size).toBe(2);
+    expect([world.sprite("a").x, world.sprite("a").y]).toEqual([60, 21]);
+    world.reset();
+    expect(world.previous.size).toBe(0);
+    expect([world.sprite("a").x, world.sprite("a").y]).toEqual([0, 0]);
+    world.step();
+    expect(world.vars.n).toBe(0);
+  });
+
   test("a forever loop with wait 1 ticks every 31 frames, like the 2013 timer", () => {
     const changes: number[] = [];
     const world = worldWith([
