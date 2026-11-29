@@ -127,6 +127,28 @@ test("brick hits depend on the approach, and every eighth brick gives one heart"
   }
 });
 
+test("a ball tangent to either brick side bounces sideways without taking a heart at full health", () => {
+  for (const [boundary, sign] of [[-177, 1], [-103, -1]] as const) {
+    for (const angled of [false, true]) {
+      const { game, round, tick } = bonus();
+      round.bricks.fill(false);
+      round.bricks[17] = true;
+      round.broken = 7;
+      game.health = 5;
+      Object.assign(round.ball, {
+        x: boundary + (angled ? sign : 0), y: angled ? 145 : 130,
+        vx: sign * 200, vy: angled ? -200 : 0, stuck: false,
+      });
+      tick();
+      expect(round.bricks[17]).toBe(false);
+      expect(Math.sign(round.ball.vx)).toBe(angled ? sign : -sign);
+      expect(round.ball.vy > 0).toBe(angled);
+      expect(game.health).toBe(5);
+      expect(game.events).toContainEqual({ type: "brick", x: round.ball.x, y: round.ball.y, heart: false });
+    }
+  }
+});
+
 test("the first brick gives no heart, and the ball's last speed is still one short move per tick", () => {
   const first = bonus();
   Object.assign(first.round.ball, { x: -196, y: 144, vx: 0, vy: 240, stuck: false });
