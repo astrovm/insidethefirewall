@@ -329,7 +329,7 @@ function makeShapes(i: number, j: number): ThirdShape[] {
   }));
   if (!ramp) return shapes;
   const [rx, rz] = [ramp.x + Math.sin(ramp.heading) * ramp.length / 2, ramp.z + Math.cos(ramp.heading) * ramp.length / 2];
-  return shapes.filter((shape) => Math.hypot(shape.x - rx, shape.z - rz) > shape.r + ramp.length / 2 + 120);
+  return shapes.filter((shape) => fartherThan(shape.x - rx, shape.z - rz, shape.r + ramp.length / 2 + 120));
 }
 
 /** Everything standing still near `x`, `z`, for the car to bump into: the first square's shapes and the made-up ones around, but not the balls. */
@@ -785,13 +785,13 @@ export class Game {
       this.events.push({ type: "jump", x: player.x, y: player.y });
     }
     this.jumpBuffer = Math.max(0, this.jumpBuffer - DT);
-    if (!this.onGround && !input.jump && this.vy > 0 && !this.jumpCut) {
+    if (!this.onGround && !input.jump && rising(this.vy) && !this.jumpCut) {
       this.vy *= JUMP_CUT;
       this.jumpCut = true;
     }
     // Average the speed over the step, so the jump reaches its full height.
     const vy = this.vy;
-    if (!this.onGround && !jetpack) this.vy -= (input.down ? DIVE_GRAVITY : this.vy > 0 ? GRAVITY : FALL_GRAVITY) * DT;
+    if (!this.onGround && !jetpack) this.vy -= (input.down ? DIVE_GRAVITY : rising(this.vy) ? GRAVITY : FALL_GRAVITY) * DT;
 
     const x = player.x + this.vx * DT;
     let y = player.y + ((vy + this.vy) / 2) * DT;
@@ -847,6 +847,7 @@ export class Game {
 
   /** Into the monitor's screen, and the 3D world inside it. */
   private dive(): void {
+    // Stryker disable next-line BooleanLiteral: Diving removes the jetpack, and the next grant sets the flag before it can be used.
     this.canEscape = false;
     this.powers.jetpack = 0;
     this.flying = false;
@@ -855,7 +856,11 @@ export class Game {
     this.third = {
       time: 0,
       player: { x: 0, y: 0, z: 120, vx: 0, vy: 0, vz: 0, facing: Math.PI, step: 0, jumps: 0, kick: Infinity },
-      virus: { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, warning: 0, kicked: false },
+      virus: {
+        x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, warning: 0,
+        // Stryker disable next-line BooleanLiteral: Respawning resets this flag before the first simulated frame.
+        kicked: false,
+      },
       car: parkedCar(PARKED.x, PARKED.z),
       traffic: [],
       coins: new Map(),
@@ -939,7 +944,7 @@ export class Game {
     // Cars push the player out of the way.
     for (const other of [third.car, ...third.traffic.map((t) => t.car)]) this.shove(other);
     const car = third.car;
-    if (!car.husk && car.wrecked < 0 && Math.abs(p.y - car.y) < THIRD_STEP && Math.hypot(p.x - car.x, p.z - car.z) < GET_IN) this.getInCar();
+    if (!car.husk && car.wrecked < 0 && within(p.y - car.y, THIRD_STEP) && Math.hypot(p.x - car.x, p.z - car.z) < GET_IN) this.getInCar();
     this.grabCoins();
     this.kickVirus();
     this.kickBalls();
@@ -1291,7 +1296,7 @@ export class Game {
         return;
       }
       // Flew past the player.
-      if (Math.hypot(v.x - p.x, v.z - p.z) > 650) {
+      if (fartherThan(v.x - p.x, v.z - p.z, 650)) {
         this.respawnThirdVirus();
         return;
       }
@@ -1338,7 +1343,7 @@ export class Game {
     const wanted = close ? BULLET_TIME : 1;
     // Eases in and out over about a tenth of a second.
     this.timeScale += (wanted - this.timeScale) * Math.min(1, DT * 12);
-    if (Math.abs(this.timeScale - wanted) < 1e-3) this.timeScale = wanted;
+    if (within(this.timeScale - wanted, 1e-3)) this.timeScale = wanted;
   }
 
   /**
@@ -1813,6 +1818,20 @@ function approachSpeed(speed: number, target: number, maxChange: number): number
 function runToward(speed: number, target: number): number {
   const braking = target === 0 || Math.sign(target) === -Math.sign(speed);
   return approachSpeed(speed, target, (braking ? RUN_BRAKING : RUN_ACCELERATION) * DT);
+}
+
+function rising(speed: number): boolean {
+  return speed > 0;
+}
+
+/** Whether the point has gone past the horizontal radius, excluding exact contact. */
+function fartherThan(dx: number, dz: number, radius: number): boolean {
+  return Math.hypot(dx, dz) > radius;
+}
+
+/** Whether the difference stays strictly inside a one-axis tolerance. */
+function within(difference: number, tolerance: number): boolean {
+  return Math.abs(difference) < tolerance;
 }
 
 /** Brick `i`'s left and right sides. */

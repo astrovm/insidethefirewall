@@ -1153,6 +1153,16 @@ test("the virus ignores the sedan once the player drives it, but still hits traf
   expect(game["virusHits"](520, 21, 440)).toBe(true);
 });
 
+test("a 3D virus respawns only after it passes the exact flight radius", () => {
+  for (const [x, respawned] of [[1220, false], [1220.01, true]] as const) {
+    const { game, third } = world();
+    Object.assign(third.virus, { x, z: 135, y: 400, warning: 0, dx: 0, dy: 0, dz: 0 });
+    tick(game);
+    expect(third.virus.warning > 0).toBe(respawned);
+    if (!respawned) expect(third.virus.x).toBe(x);
+  }
+});
+
 test("a fast virus hits the thin post during the frame and draws its splat at the hit", () => {
   const { game, third } = world();
   Object.assign(third.player, { x: -300, z: 420 });
@@ -1921,6 +1931,16 @@ test("the player can enter a parked car at the same elevation above the floor", 
   tick(game);
   expect(third.car.driving).toBe(true);
   expect(game.events).toContainEqual({ type: "drive" });
+});
+
+test("a parked car exactly a step above the walker is too high to enter", () => {
+  for (const [height, enters] of [[32 * 0.35 - 1e-9, true], [32 * 0.35, false]] as const) {
+    const { game, third } = world();
+    Object.assign(third.player, { x: third.car.x, z: third.car.z });
+    third.car.y = height;
+    tick(game);
+    expect(third.car.driving).toBe(enters);
+  }
 });
 
 test("the hit pose wears off while walking inside the monitor", () => {
