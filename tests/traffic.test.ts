@@ -33,6 +33,7 @@ test("ramp walls begin at bumper height, only within the actual ramp bounds", ()
     13 + Math.sqrt(3) / 2 * up - 0.5 * across,
   ];
   expect(rampHeight(ramp, ...point(13, 38))).toBeCloseTo(15.2, 9);
+  expect(rampHeight(ramp, ...point(47, 80))).toBeCloseTo(32, 9);
   expect(rampHeight(ramp, ...point(49, 38))).toBe(0);
   expect(rampHeight(ramp, ...point(-49, 38))).toBe(0);
   expect(rampHeight(ramp, ...point(3, 121))).toBe(0);
@@ -222,6 +223,23 @@ test("traffic adjusts its aim with speed and checks obstacles in the direction t
   justTurned.car.heading = -0.25;
   driveTraffic(justTurned, [], DT, () => 0.1);
   expect(justTurned.car.gas).toBe(true);
+
+  // Keep the steering corrections small enough that the wheel does not reach its per-frame limit.
+  for (const [speed, steer] of [[100, -0.0121296], [400, -0.0037825]] as const) {
+    const driver = onRoad("z", 1, 470, speed);
+    driver.car.x += 0.5;
+    driveTraffic(driver, [], DT, () => 0.1);
+    expect(driver.car.steer).toBeCloseTo(steer, 6);
+  }
+
+  for (const [ahead, side, gas] of [[100, -60, false], [140, 30, false], [140, 65, true]] as const) {
+    const driver = onRoad("z", 1, 470, 170);
+    driver.car.heading = Math.PI / 3;
+    const [sin, cos] = [Math.sin(driver.car.heading), Math.cos(driver.car.heading)];
+    const leader = parkedCar(driver.car.x + ahead * sin + side * cos, driver.car.z + ahead * cos - side * sin);
+    driveTraffic(driver, [leader], DT, () => 0.1);
+    expect(driver.car.gas).toBe(gas);
+  }
 
   for (const side of [-46, 20]) {
     const driver = onRoad("z", 1, 470, 220);
