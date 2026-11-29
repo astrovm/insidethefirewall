@@ -527,11 +527,19 @@ export class Game {
 
   readonly player = sprite("player", costumes.player, 0, GROUND_Y, PLAYER_SIZE, "left-right");
   readonly virus = sprite("virus", costumes.virus, VIRUS_SPAWN.x, VIRUS_SPAWN.y, 222.1289005570158, "left-right");
-  readonly monitor = sprite("monitor", costumes.monitor, 0, 110, 150, "don't rotate");
+  readonly monitor = sprite(
+    "monitor", costumes.monitor, 0, 110, 150,
+    // Stryker disable next-line StringLiteral: Both an empty style and this style leave the monitor fixed.
+    "don't rotate",
+  );
   readonly pickup = sprite("pickup", costumes.pickup, -124, PICKUP_Y, 134.39163793441224, "left-right");
   readonly gameOver = sprite("gameOver", costumes.gameOver, 117, -87, 150, "all around");
   readonly hl3 = sprite("hl3", costumes.hl3, -116, 43, 100, "all around", -75);
-  readonly powerUp = sprite("powerUp", powerUpCostumes, 0, GROUND_Y, 300, "don't rotate");
+  readonly powerUp = sprite(
+    "powerUp", powerUpCostumes, 0, GROUND_Y, 300,
+    // Stryker disable next-line StringLiteral: Both an empty style and this style leave the power-up fixed.
+    "don't rotate",
+  );
   /** Back to front. */
   // Stryker disable next-line ArrayDeclaration: toTitle installs the empty layer list before the game is returned.
   layers: Sprite[] = [];
@@ -567,6 +575,7 @@ export class Game {
   /** The room the player escaped from, as it was, while the virus is stuck in it. */
   inside: SpriteShot[] = [];
   /** The jetpack hasn't been used to escape yet. */
+  // Stryker disable next-line BooleanLiteral: A jetpack sets this flag before a valid escape can read it.
   private canEscape = false;
   // Stryker disable next-line ObjectLiteral: Escape stores the origin before either call to burst can read it.
   private escapeFrom = { x: 0, y: 0 };
@@ -598,12 +607,14 @@ export class Game {
   // Stryker disable next-line BooleanLiteral: Start clears the near-miss state before any virus can fly.
   private closeCall = false;
   private dying = 0;
+  // Stryker disable next-line BooleanLiteral: Jump and jetpack takeoff set the cut state before there is upward motion.
   private jumpCut = false;
   private jumpBuffer = 0;
   private walkTime = 0;
   private hitTime = Infinity;
   private pickupShown = 0;
   private gladosLeft = GLADOS_AFTER;
+  // Stryker disable next-line BooleanLiteral: The first visible logo frame clears this flag before reading it.
   private hl3Clicked = false;
 
   constructor(readonly random: () => number = Math.random) {
@@ -957,6 +968,10 @@ export class Game {
     const blocked = (x: number, z: number) =>
       // Stryker disable next-line ArithmeticOperator: Reversing the signs of the symmetric offsets only changes sample order.
       [[0, 0], [edge, edge], [edge, -edge], [-edge, edge], [-edge, -edge]].some(([dx, dz]) => ground(x + dx!, z + dz!) > reachHeight);
+    // Push to the same point we checked, or stay in place if it is blocked.
+    const slidePast = (nextX: number, nextZ: number) => {
+      [x, z] = blocked(nextX, nextZ) ? [p.x, p.z] : [nextX, nextZ];
+    };
     if (blocked(x, z)) {
       if (!blocked(x, p.z)) z = p.z;
       else if (!blocked(p.x, z)) x = p.x;
@@ -968,13 +983,7 @@ export class Game {
       const [distance, reach] = [Math.hypot(dx, dz), shape.r + THIRD_RADIUS];
       if (distance >= reach) continue;
       const [ux, uz] = distance > 0 ? [dx / distance, dz / distance] : [0, -1];
-      // Pushed out, but not into a ramp's wall.
-      if (!blocked(shape.x + ux * reach, shape.z + uz * reach)) {
-        [x, z] = [shape.x + ux * reach, shape.z + uz * reach];
-      } else {
-        // Stryker disable next-line ArrayDeclaration: The fixed and generated props leave more than a player width of clearance around ramps.
-        [x, z] = [p.x, p.z];
-      }
+      slidePast(shape.x + ux * reach, shape.z + uz * reach);
     }
     // Balls roll out of the way, unless they're stuck against something, then they're in the way.
     for (const ball of this.third!.balls.values()) {
@@ -985,8 +994,7 @@ export class Game {
       const [dx, dz] = [x - ball.x, z - ball.z];
       const [distance, reach] = [Math.hypot(dx, dz), ball.r + THIRD_RADIUS];
       const [ux, uz] = distance > 0 ? [dx / distance, dz / distance] : [0, -1];
-      if (!blocked(ball.x + ux * reach, ball.z + uz * reach)) [x, z] = [ball.x + ux * reach, ball.z + uz * reach];
-      else [x, z] = [p.x, p.z];
+      slidePast(ball.x + ux * reach, ball.z + uz * reach);
     }
     p.step += Math.hypot(x - p.x, z - p.z);
     [p.x, p.z] = [x, z];
@@ -1311,7 +1319,8 @@ export class Game {
       nudgeBall(ball, v.dx * VIRUS_NUDGE, v.dy * VIRUS_NUDGE, v.dz * VIRUS_NUDGE);
       return true;
     }
-    const cars = [...third.traffic.map((t) => t.car), ...(third.car.driving ? [] : [third.car])];
+    const cars = third.traffic.map((t) => t.car);
+    if (!third.car.driving) cars.push(third.car);
     for (const car of cars) {
       if (y < car.y || y > car.y + CAR_HEIGHT) continue;
       const [sin, cos] = [Math.sin(car.heading), Math.cos(car.heading)];
