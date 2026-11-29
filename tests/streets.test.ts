@@ -292,6 +292,7 @@ describe("the engine's sound", () => {
     expect(gearFor(114, 110, 2)).toBe(2);
     expect(gearFor(119, 119, 1)).toBe(1);
     expect(gearFor(130, 119, 1)).toBe(3);
+    expect(gearFor(80, NaN, 1)).toBe(2);
     expect(gearPitch(3, 117)).toBeCloseTo(1.6, 9);
     expect(gearPitch(2, 95.4)).toBeCloseTo(1.495, 9);
   });

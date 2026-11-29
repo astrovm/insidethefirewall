@@ -6,6 +6,7 @@ export class Fader {
   /** 0 is clear, 1 is black. */
   value = 0;
   private change: (() => void) | null = null;
+  private fadingIn = false;
 
   get busy(): boolean {
     return this.change !== null;
@@ -21,6 +22,7 @@ export class Fader {
   fadeIn(): void {
     this.change = null;
     this.value = 1;
+    this.fadingIn = true;
   }
 
   update(seconds: number): void {
@@ -29,9 +31,11 @@ export class Fader {
       this.value = Math.min(1, this.value + seconds / FADE_OUT);
       if (this.value < 1) return;
       this.change = null;
+      this.fadingIn = true;
       change();
-    } else if (this.value > 0) {
+    } else if (this.fadingIn) {
       this.value = Math.max(0, this.value - seconds / FADE_IN);
+      if (this.value === 0) this.fadingIn = false;
     }
   }
 }

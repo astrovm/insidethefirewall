@@ -1215,6 +1215,7 @@ export class Game {
   /** A car pushing the player on foot out of its way. */
   private shove(car: Car): void {
     const p = this.third!.player;
+    if (p.y >= car.y + CAR_HEIGHT || p.y + THIRD_HEIGHT <= car.y) return;
     const [sin, cos] = [Math.sin(car.heading), Math.cos(car.heading)];
     const [dx, dz] = [p.x - car.x, p.z - car.z];
     const along = dx * sin + dz * cos + CENTER_AHEAD;
@@ -1494,7 +1495,7 @@ export class Game {
     for (const kind of POWER_UPS) {
       const before = this.powers[kind];
       const left = before - DT;
-      this.powers[kind] = left > 1e-9 ? left : 0;
+      this.powers[kind] = Math.sign(left - 1e-9) === 1 ? left : 0;
       const tick = TICKS.find((mark) => before > mark + 1e-9 && left <= mark + 1e-9);
       if (tick !== undefined) this.events.push({ type: "ending", kind, left: tick });
     }
@@ -1516,7 +1517,7 @@ export class Game {
   /** The penguin and power-ups take turns at random, on one timer. */
   private updateDrops(): void {
     this.dropTimer -= DT;
-    if (this.dropTimer > 1e-9) return;
+    if (Math.sign(this.dropTimer - 1e-9) === 1) return;
     const [low, high] = DROP_EVERY;
     this.dropTimer = low + this.random() * (high - low);
     const penguin = this.nextDrop ? this.nextDrop === "penguin" : this.health < MAX_HEALTH && this.random() < PENGUIN_CHANCE;

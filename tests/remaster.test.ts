@@ -924,6 +924,9 @@ describe("power-ups", () => {
     expect(place(0, 50)).toBe(-110);
     expect(place(0, -50)).toBe(110);
     expect(place(0, -80)).toBe(-80);
+    expect(place(0, 0)).toBe(160);
+    expect(place(0, 40)).toBe(200);
+    expect(place(0, -40)).toBe(-200);
   });
 
   test("the wait for the next penguin or power-up is spread over 10 to 15 s", () => {
@@ -943,6 +946,7 @@ describe("power-ups", () => {
   test("it's the penguin half the time, and a power-up otherwise", () => {
     for (const [share, penguin] of [
       [0.49, true],
+      [0.5, false],
       [0.51, false],
     ] as const) {
       const game = started();
@@ -1278,6 +1282,10 @@ describe("screen", () => {
     fader.update(-0.012);
     expect(fader.value).toBe(0);
     expect(fader.busy).toBe(false);
+    fader.fadeIn();
+    fader.update(0.3);
+    fader.update(-0.012);
+    expect(fader.value).toBe(0);
   });
 
   test("an immediate screen change cancels a queued fade and leaves the next one usable", () => {

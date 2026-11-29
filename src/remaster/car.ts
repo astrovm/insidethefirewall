@@ -386,26 +386,27 @@ export function crashIntoRound(car: Car, x: number, z: number, r: number): Crash
   const along = dx * sin + dz * cos + CENTER_AHEAD;
   const across = dx * cos - dz * sin;
   let [ca, cl] = [Math.max(-HALF_WIDTH, Math.min(HALF_WIDTH, across)), Math.max(-HALF_LENGTH, Math.min(HALF_LENGTH, along))];
-  let [na, nl] = [ca - across, cl - along];
-  let distance = Math.hypot(na, nl);
+  let [px, pz] = carPoint(car, ca, cl - CENTER_AHEAD);
+  let [nx, nz] = [px - x, pz - z];
+  let distance = Math.hypot(nx, nz);
   if (distance >= r) return null;
-  const insideBody = distance === 0;
+  const insideBody = ca === across && cl === along;
   if (insideBody) {
     // The center is inside. Move the whole face past it, then another radius.
     const [toSide, toEnd] = [HALF_WIDTH - Math.abs(across), HALF_LENGTH - Math.abs(along)];
     if (toSide < toEnd) {
-      na = across < 0 ? 1 : -1;
+      const na = across < 0 ? 1 : -1;
       ca = -na * HALF_WIDTH;
+      [nx, nz] = [na * cos, -na * sin];
       distance = -toSide;
     } else {
       // An end can only be nearest away from the center of this long body.
-      nl = -Math.sign(along);
+      const nl = -Math.sign(along);
       cl = -nl * HALF_LENGTH;
+      [nx, nz] = [nl * sin, nl * cos];
       distance = -toEnd;
     }
-  } else [na, nl] = [na / distance, nl / distance];
-  const [nx, nz] = [na * cos + nl * sin, nl * cos - na * sin];
-  let [px, pz] = carPoint(car, ca, cl - CENTER_AHEAD);
+  } else [nx, nz] = [nx / distance, nz / distance];
   const push = r - distance;
   car.x += nx * push;
   car.z += nz * push;

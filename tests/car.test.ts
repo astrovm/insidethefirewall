@@ -205,7 +205,10 @@ test("an exact edge is part of the contact, and a corner tie resolves on the acr
   expect(crashIntoBox(corner, { x: HALF_WIDTH + 19, z: HALF_LENGTH + 19, heading: 0, halfWidth: 20, halfLength: 20 })).not.toBeNull();
   expect(corner.x).toBeCloseTo(-1, 9);
   expect(corner.z).toBe(CENTER_AHEAD);
-  const center = car();
+});
+
+test("a centered barrier clears the body in the deterministic positive direction", () => {
+  const center = parkedCar(0, CENTER_AHEAD);
   expect(crashIntoBox(center, { x: 0, z: 0, heading: 0, halfWidth: 10, halfLength: 20 })).not.toBeNull();
   expect(center.x).toBeCloseTo(45.2, 9);
 });

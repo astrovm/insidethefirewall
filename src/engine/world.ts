@@ -49,7 +49,7 @@ export class World {
   /** Scratch starts the pointer at the top-left corner of the stage. */
   mouse = { x: -240, y: 180 };
   soundEvents: SoundEvent[] = [];
-  /** Counts "stop all sounds", so "play until done" can end early like Scratch. */
+  /** Changes on "stop all sounds", so "play until done" can end early like Scratch. */
   private soundStopSignal = {};
   /** Sprite states before the last step, for drawing between frames. */
   previous = new Map<string, SpriteState>();

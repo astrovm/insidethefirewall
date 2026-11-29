@@ -51,7 +51,9 @@ export class Motor {
 /** The gear for this speed. It doesn't shift down speeding up, or up slowing down. */
 export function gearFor(kmh: number, lastKmh: number, lastGear: number): number {
   const gear = SHIFT_POINTS.slice(0, -1).filter((point) => kmh > TOP_SPEED_KMH * point).length;
-  return kmh > lastKmh ? Math.max(gear, lastGear) : Math.min(gear, lastGear);
+  if (kmh > lastKmh && gear < lastGear) return lastGear;
+  if (kmh <= lastKmh && gear > lastGear) return lastGear;
+  return gear;
 }
 
 /** The pitch in `gear`, from the bottom of its range at its shift point to the top at the next. */

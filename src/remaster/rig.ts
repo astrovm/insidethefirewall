@@ -137,7 +137,7 @@ export class Rig {
       const { times, values } = track;
       let k = 0;
       for (const boundary of times.slice(1)) {
-        if (boundary > t) break;
+        if (!(boundary <= t)) break;
         k += 1;
       }
       const next = Math.min(k + 1, times.length - 1);

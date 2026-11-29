@@ -252,10 +252,13 @@ export class Sprite implements SpriteState {
     const bottom = Math.floor(Math.max(a.bottom, b.bottom));
     const top = Math.ceil(Math.min(a.top, b.top));
     if (![left, right, bottom, top].every(Number.isSafeInteger)) return false;
-    const xs = Array.from({ length: right - left + 1 }, (_, i) => left + i);
-    const ys = Array.from({ length: top - bottom + 1 }, (_, i) => bottom + i);
-    for (const x of xs) {
-      for (const y of ys) {
+    const cols = right - left + 1, rows = top - bottom + 1;
+    if (cols < 1 || rows < 1) return false;
+    const rowIndices = Array(rows);
+    for (const col of Array(cols).keys()) {
+      const x = left + col;
+      for (const row of rowIndices.keys()) {
+        const y = bottom + row;
         if (this.isOpaqueAt(x, y) && other.isOpaqueAt(x, y)) return true;
       }
     }

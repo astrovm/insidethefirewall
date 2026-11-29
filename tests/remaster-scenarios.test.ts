@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { CELL, cellCoins, spawnTraffic } from "../src/remaster/streets.ts";
 import { restingBall } from "../src/remaster/balls.ts";
 import { parkedCar } from "../src/remaster/car.ts";
-import { cellBalls, cellShapes, DT, Game, noInput, THIRD_IN, type Cheat, type Input } from "../src/remaster/game.ts";
+import { cellBalls, cellShapes, DT, Game, noInput, PORTAL_X, RUN_ACCELERATION, THIRD_IN, type Cheat, type Input } from "../src/remaster/game.ts";
 import { seeded } from "./support.ts";
 
 function room(seed = 17): Game {
@@ -378,6 +378,367 @@ test("on-foot controls approach target speed on both axes and turn the short way
   `);
 });
 
+test("walking slides along the ramp walls and keeps a pushed ball out of a wall", () => {
+  const observations: unknown[] = [];
+  for (const [label, position, input] of [
+    ["left wall", [84, 0, 1100, 200, 50], { right: true, forward: true }],
+    ["right wall", [216, 0, 1100, -200, 50], { left: true, forward: true }],
+    ["tall end", [149, 0, 1171, 50, -200], { right: true, down: true }],
+    ["sloped end", [152, 0, 999, -60, 190], { left: true, forward: true }],
+    ["embedded prop", [-340, 0, 660, 0, 0], {}],
+    ["glancing prop", [-390, 0, 620, 100, 180], { right: true, forward: true }],
+    ["over prop", [-390, 90, 620, 100, 180], { right: true, forward: true }],
+    ["ball at wall", [62, 0, 1100, 200, 50], { right: true, forward: true }],
+  ] as const) {
+    const { game, third } = world();
+    const [x, y, z, vx, vz] = position;
+    Object.assign(third.player, { x, y, z, vx, vz, step: 67 });
+    const stuck = restingBall("fixture", 82, 1105, 20, [200, 200, 200]);
+    if (label === "ball at wall") third.balls.set(stuck.id, stuck);
+    tick(game, input);
+    const p = third.player;
+    observations.push([label, numbers(p.x, p.y, p.z, p.vx, p.vz, p.vy, p.step), game.events.map((e) => e.type), numbers(stuck.x, stuck.z, stuck.vx, stuck.vz)]);
+  }
+  expect(observations).toMatchInlineSnapshot(`
+    [
+      [
+        "left wall",
+        [
+          84,
+          0,
+          1100.8333333,
+          212.1320344,
+          100,
+          0,
+          67.8333333,
+        ],
+        [
+          "step",
+        ],
+        [
+          82,
+          1105,
+          0,
+          0,
+        ],
+      ],
+      [
+        "right wall",
+        [
+          216,
+          0,
+          1100.8333333,
+          -212.1320344,
+          100,
+          0,
+          67.8333333,
+        ],
+        [
+          "step",
+        ],
+        [
+          82,
+          1105,
+          0,
+          0,
+        ],
+      ],
+      [
+        "tall end",
+        [
+          149.8333333,
+          0,
+          1169.232233,
+          100,
+          -212.1320344,
+          0,
+          68.9543399,
+        ],
+        [
+          "step",
+        ],
+        [
+          82,
+          1105,
+          0,
+          0,
+        ],
+      ],
+      [
+        "sloped end",
+        [
+          151.0833333,
+          0.2149747,
+          1000.767767,
+          -110,
+          212.1320344,
+          0,
+          68.9913005,
+        ],
+        [
+          "step",
+        ],
+        [
+          82,
+          1105,
+          0,
+          0,
+        ],
+      ],
+      [
+        "embedded prop",
+        [
+          -340,
+          0,
+          583.2,
+          0,
+          0,
+          0,
+          143.8,
+        ],
+        [
+          "step",
+        ],
+        [
+          82,
+          1105,
+          0,
+          0,
+        ],
+      ],
+      [
+        "glancing prop",
+        [
+          -400.4321851,
+          0,
+          612.6060024,
+          150,
+          212.1320344,
+          0,
+          79.7867778,
+        ],
+        [
+          "step",
+        ],
+        [
+          82,
+          1105,
+          0,
+          0,
+        ],
+      ],
+      [
+        "over prop",
+        [
+          -388.75,
+          89.9644444,
+          621.767767,
+          150,
+          212.1320344,
+          -4.2666667,
+          69.1650635,
+        ],
+        [],
+        [
+          82,
+          1105,
+          0,
+          0,
+        ],
+      ],
+      [
+        "ball at wall",
+        [
+          50.024374,
+          0,
+          1097.6925147,
+          212.1320344,
+          100,
+          0,
+          79.1959053,
+        ],
+        [
+          "step",
+        ],
+        [
+          82,
+          1105,
+          0,
+          0,
+        ],
+      ],
+    ]
+  `);
+});
+
+test("a parked traffic car pushes the walker out of the nearest face", () => {
+  const observations: unknown[] = [];
+  for (const [label, across, along, y] of [
+    ["right side", 31, 5, 0], ["left side", -31, -15, 0], ["front", 11, 93, 0], ["rear", -11, -92, 0],
+    ["clear", 52, -10, 0],
+  ] as const) {
+    const { game, third } = world();
+    const t = spawnTraffic(0, 600, seeded(7));
+    const heading = 0.41, mid = along - 21.6;
+    Object.assign(t, { car: parkedCar(430, 430, heading), loose: true });
+    third.traffic = [t];
+    Object.assign(third.player, { x: 430 + across * Math.cos(heading) + mid * Math.sin(heading), y, z: 430 - across * Math.sin(heading) + mid * Math.cos(heading) });
+    tick(game);
+    const p = third.player;
+    observations.push([label, numbers(p.x, p.y, p.z, p.vx, p.vz), game.events.map((e) => e.type)]);
+  }
+  expect(observations).toMatchInlineSnapshot(`
+    [
+      [
+        "right side",
+        [
+          468.5054296,
+          0,
+          395.1642154,
+          0,
+          0,
+        ],
+        [],
+      ],
+      [
+        "left side",
+        [
+          370.2885541,
+          0,
+          416.0449568,
+          0,
+          0,
+        ],
+        [],
+      ],
+      [
+        "front",
+        [
+          471.1798566,
+          0,
+          497.1507216,
+          0,
+          0,
+        ],
+        [],
+      ],
+      [
+        "rear",
+        [
+          371.6002204,
+          0,
+          323.2296589,
+          0,
+          0,
+        ],
+        [],
+      ],
+      [
+        "clear",
+        [
+          465.094228,
+          0,
+          380.2912969,
+          0,
+          0,
+        ],
+        [],
+      ],
+    ]
+  `);
+});
+
+test("traffic cars can hit each other and an abandoned sedan does not shake the view", () => {
+  const observations: unknown[] = [];
+  for (const mode of ["traffic pair", "driven prop", "abandoned prop"] as const) {
+    const { game, third } = world(mode === "driven prop" ? "drive" : "dive");
+    if (mode === "traffic pair") {
+      const a = spawnTraffic(0, 600, seeded(1));
+      const b = spawnTraffic(0, 600, seeded(2));
+      Object.assign(a, { car: { ...parkedCar(540, 380, 0.12), vz: 655, hitPoints: 2 }, loose: true });
+      Object.assign(b, { car: { ...parkedCar(558, 482, Math.PI / 2), vx: 180, hitPoints: 2 }, loose: true });
+      third.traffic = [a, b];
+      tick(game);
+      observations.push([mode, ...[a, b].map(({ car }) => numbers(car.x, car.z, car.vx, car.vz, car.spin, car.hitPoints, car.wrecked))]);
+      continue;
+    }
+    Object.assign(third.car, { x: -110, z: 811, heading: 0.12, vx: 112, vz: 555 });
+    if (mode === "driven prop") Object.assign(third.player, { x: -110, z: 811 });
+    tick(game);
+    const c = third.car;
+    observations.push([mode, numbers(c.x, c.z, c.vx, c.vz, c.spin, c.hitPoints), third.sparks, game.events.map((e) => e.type)]);
+  }
+  expect(observations).toMatchInlineSnapshot(`
+    [
+      [
+        "traffic pair",
+        [
+          540.0250908,
+          382.2497067,
+          46.115276,
+          384.042926,
+          -1.5261854,
+          1.8719114,
+          -1,
+        ],
+        [
+          559.494986,
+          485.1992713,
+          136.2939469,
+          269.8344447,
+          4.9022625,
+          1.8719114,
+          -1,
+        ],
+      ],
+      [
+        "driven prop",
+        [
+          -110.5799534,
+          803.2283637,
+          16.2518318,
+          -102.0235622,
+          -3.4857546,
+          2.6891175,
+        ],
+        [
+          {
+            "power": 0.31088246393953006,
+            "time": 1.6083333333333334,
+            "x": -114.73454166244919,
+            "y": 19.2,
+            "z": 880.7674588074049,
+          },
+        ],
+        [
+          "crash",
+        ],
+      ],
+      [
+        "abandoned prop",
+        [
+          -110.5799534,
+          803.2283637,
+          16.2518318,
+          -102.0235622,
+          -3.4857546,
+          2.6891175,
+        ],
+        [
+          {
+            "power": 0.31088246393953006,
+            "time": 1.6083333333333334,
+            "x": -114.73454166244919,
+            "y": 19.2,
+            "z": 880.7674588074049,
+          },
+        ],
+        [],
+      ],
+    ]
+  `);
+});
+
 test("three-dimensional virus aiming, launch, flight and respawn use all axes", () => {
   const observations: unknown[] = [];
   for (const scene of ["aim", "lock", "launch", "flight", "kicked", "at range", "beyond range", "floor", "parked car", "above parked car"] as const) {
@@ -488,4 +849,131 @@ test("the game brings traffic and balls near the player's new cell", () => {
   expect(third.traffic).toHaveLength(5);
   expect(third.balls.size).toBeGreaterThan(0);
   expect([...third.balls.keys()].some((id) => id.startsWith("-3,2,"))).toBe(cellBalls(-3, 2).length > 0);
+});
+
+test("a player above a parked car is not shoved sideways", () => {
+  const { game, third } = world();
+  const t = spawnTraffic(0, 600, seeded(7));
+  Object.assign(t, { car: parkedCar(430, 430, 0.41), loose: true });
+  third.traffic = [t];
+  Object.assign(third.player, { x: 441, y: 70, z: 425 });
+  tick(game);
+  expect([third.player.x, third.player.z]).toEqual([441, 425]);
+});
+
+test("a virus can pass through the portal once, only at a side and inside both endpoints", () => {
+  for (const [x, y, power, crosses] of [[238, -155, 5, false], [238, -154, 0, false], [238, -45, 5, false], [203, -100, 5, false], [204, -100, 5, true]] as const) {
+    const game = room();
+    game.warning = 0;
+    game.virus.size = 500;
+    game.virus.setDirection(90);
+    game.virus.setXY(x, y);
+    game.speed = 120;
+    game.powers.portal = power;
+    tick(game);
+    expect(game.events.some((event) => event.type === "portal")).toBe(crosses);
+    if (!crosses) continue;
+    expect(game.virus.x).toBe(-210);
+    game.virus.setXY(238, -100);
+    game.speed = 120;
+    game.events.length = 0;
+    tick(game);
+    expect(game.events.some((event) => event.type === "portal")).toBe(false);
+    expect(game.warning).toBeGreaterThan(0);
+  }
+});
+
+test("a walker must be moving into a powered portal, and can enter at its top", () => {
+  for (const [side, y, power, movesIn, crosses] of [
+    [1, -55, 5, true, true], [-1, -55, 5, true, true],
+    [1, -54.999, 5, true, false], [-1, -100, 0, true, false],
+    [1, -55, 5, false, false],
+  ] as const) {
+    const game = room();
+    game.virus.visible = false;
+    game.powers.portal = power;
+    const { left, right } = game.player.bounds();
+    const half = (right - left) / 2;
+    game.player.setXY(side * (PORTAL_X - half - RUN_ACCELERATION * DT * DT + 0.2), y);
+    tick(game, { left: movesIn && side === -1, right: movesIn && side === 1 });
+    expect(game.events.some((event) => event.type === "portal")).toBe(crosses);
+    if (crosses) {
+      expect(game.player.x).toBeCloseTo(-side * (234 - half - 2), 9);
+      expect(game.player.y).toBe(y);
+      expect(game.player.direction).toBe(side * 90);
+    }
+  }
+});
+
+test("screen-changing cheats leave a running bonus round or escape intact and cannot stop a death", () => {
+  for (const mode of ["ball", "escape"] as const) {
+    const game = room();
+    game.cheat(mode);
+    const round = game.breakout, time = game.escapeTime;
+    game.events.length = 0;
+    for (const cheat of ["dive", "drive", "escape", "ball"] as const) game.cheat(cheat);
+    expect(game.third).toBeNull();
+    expect(game.breakout).toBe(round);
+    expect(game.escapeTime).toBe(time);
+    expect(game.events).toEqual([]);
+  }
+  const dying = room();
+  dying.health = 0;
+  tick(dying);
+  dying.cheat("heart");
+  dying.cheat("god");
+  expect([dying.phase, dying.health, dying.god, dying.cheated]).toEqual(["playing", 0, false, false]);
+});
+
+test("power-up countdowns stay active outside the room without grabbing its pickup", () => {
+  for (const mode of ["dive", "ball"] as const) {
+    const game = room();
+    game.cheat(mode);
+    game.powerUp.setCostume("shield");
+    game.powerUp.setXY(game.player.x, game.player.y);
+    game.powerUp.visible = true;
+    game.powers.portal = 3 + 1e-9 + DT;
+    game.powers.jetpack = 3 + 1e-9;
+    game.events.length = 0;
+    tick(game);
+    expect(game.events.filter((event) => event.type === "ending")).toEqual([{ kind: "portal", left: 3, type: "ending" }]);
+    expect(game.powers.shield).toBe(0);
+    expect(game.powerUp.visible).toBe(true);
+    expect(game.grabbed).toEqual([]);
+  }
+});
+
+test("the power-up disappears on its last visible frame and the next deck reshuffles", () => {
+  const game = room(123);
+  game.virus.visible = false;
+  const shown = game as unknown as { powerUpShown: number };
+  const deck = [];
+  for (let i = 0; i < 14; i++) {
+    game.cheat("powerUpNow");
+    tick(game);
+    expect(game.powerUp.visible).toBe(true);
+    deck.push(game.powerUpKind);
+    shown.powerUpShown = 5 - 1e-9 - DT;
+    tick(game);
+    expect(game.powerUp.visible).toBe(false);
+    expect(game.powerUpLeft).toBe(0);
+  }
+  expect(deck).toMatchInlineSnapshot(`
+    [
+      "pill",
+      "shield",
+      "portal",
+      "ball",
+      "freeze",
+      "shoes",
+      "jetpack",
+      "shoes",
+      "portal",
+      "jetpack",
+      "freeze",
+      "shield",
+      "pill",
+      "ball",
+    ]
+  `);
 });

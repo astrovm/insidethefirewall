@@ -131,6 +131,14 @@ test("a new shake after the last one ended has its own strength", () => {
   expect(effects.shakeStrength).toBe(3);
 });
 
+test("a zero-duration shake does not hold the strength of the preceding one", () => {
+  const effects = new Effects(seeded(4));
+  effects.shake(0, 8);
+  effects.shake(0, 3);
+  expect(effects.shakeStrength).toBe(3);
+  expect(effects.shakeOffset()).toEqual([0, 0]);
+});
+
 test("the flash fades in a quarter second", () => {
   const effects = new Effects(seeded(7));
   effects.flash = 1;
