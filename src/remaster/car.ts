@@ -397,7 +397,8 @@ export function crashIntoRound(car: Car, x: number, z: number, r: number): Crash
       ca = -na * HALF_WIDTH;
       distance = -toSide;
     } else {
-      nl = along < 0 ? 1 : -1;
+      // An end can only be nearest away from the center of this long body.
+      nl = -Math.sign(along);
       cl = -nl * HALF_LENGTH;
       distance = -toEnd;
     }
@@ -507,8 +508,8 @@ function bounce(a: Car, b: Car | null, x: number, z: number, nx: number, nz: num
     car ? [car.vx / METER + car.spin * rz, car.vz / METER - car.spin * rx] : [0, 0];
   const [va, vb] = [pointVelocity(a, ax, az), pointVelocity(b, bx, bz)];
   const [rvx, rvz] = [va[0] - vb[0], va[1] - vb[1]];
-  const approach = Math.max(0, -(rvx * nx + rvz * nz));
-  if (!approach) return 0;
+  const approach = -(rvx * nx + rvz * nz);
+  if (Math.sign(approach) !== 1) return 0;
   const turnA = az * nx - ax * nz;
   const turnB = bz * nx - bx * nz;
   const weight = 1 / MASS + (turnA * turnA) / INERTIA + (b ? 1 / MASS + (turnB * turnB) / INERTIA : 0);

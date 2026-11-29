@@ -65,10 +65,10 @@ straight at highway speed (normal, gas)
   movement x/y/z: 9, 0, -6.826334115 | velocity x/y/z: 0, 0, 860.83990625
   heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 860.83990625, 0, 0.605292793
   pitch and roll with rates: 0, 0.005149429, 0, 0 | wheels: 0, 0, 0, 0
-turning just at the power-slide steering limit (normal, gas)
-  movement x/y/z: 9.005524351, 0, -6.660279167 | velocity x/y/z: 0.662922112, 0, 880.7665
-  heading/spin/steer: 0.000069338, 0.008320576, 0.1 | speed/skid/wheel turns: 880.766543849, 0, 0.619369369
-  pitch and roll with rates: 0, 0.004699379, 0, 0.018279102 | wheels: 0, 0, 0, 0
+turning just at the power-slide steering limit (slip, gas)
+  movement x/y/z: 9.088144003, 0, -6.695831765 | velocity x/y/z: 10.577280331, 0, 876.500188232
+  heading/spin/steer: 0.399579476, -0.050462896, 0.1 | speed/skid/wheel turns: 811.568488463, 0.5, 0.570476967
+  pitch and roll with rates: 0, 0.005489946, 0, 0.306209869 | wheels: 0, 0, 0, 0
 coast around a sharp turn above 90 km/h (normal)
   movement x/y/z: 8.71870609, 0, -6.713961547 | velocity x/y/z: -33.755269181, 0, 874.324614418
   heading/spin/steer: 0.389083608, -1.30996706, 0.305555556 | speed/skid/wheel turns: 796.170287072, 0, 0.558143193

@@ -43,7 +43,7 @@ test("a physics tick preserves the sedan's tuned response to controls and terrai
   tick("coast at 50 km/h", { vz: 50 / 3.6 * 32 }, {});
   tick("coast fast with lighter drag", { vx: -320, vz: 600, heading: 0.6, spin: 1.2, steer: 0.2 }, {});
   tick("straight at highway speed", { vz: 860 }, { gas: true });
-  tick("turning just at the power-slide steering limit", { vz: 880, steer: 0.1 }, { gas: true, steer: 0.251414204902577 });
+  tick("turning just at the power-slide steering limit", { vz: 880, heading: 0.4, steer: 0.1 }, { gas: true, steer: 0.251414204902577 });
   tick("coast around a sharp turn above 90 km/h", { vx: -45, vz: 880, heading: 0.4, spin: -1.3, steer: 0.25 }, { steer: 1 });
   tick("sharp, fast power turn", { vx: -45, vz: 880, heading: 0.4, spin: -1.3, steer: 0.25 }, { gas: true, steer: 1 });
   tick("sharp turn at 90 km/h", { vz: 800, heading: 0.4, steer: 0.25 }, { gas: true, steer: 1 });
@@ -101,6 +101,7 @@ test("the damage grace period ends at zero and a hit at the damage cutoff counts
   expect(traffic.safe).toBe(1);
   expect(carDamage(traffic, 6)).toBeCloseTo(1 - 0.001 / 6, 10);
   traffic.safe = 0;
+  traffic.hitPoints = 0.06;
   expect(damageCar(traffic, 0.001, 6)).toBe(true);
   expect(crashDamage(6000)).toBe(0.06);
 });
@@ -149,6 +150,10 @@ test("one push frees the sedan when a round prop starts inside its body", () => 
   expect(car.x).toBeCloseTo(-16.2, 8);
   expect(car.z).toBe(0);
 
+  const left = parkedCar(0, 0);
+  expect(crashIntoRound(left, -30, 14, 11)?.x).toBeCloseTo(-35.2, 9);
+  expect(left.x).toBeCloseTo(16.2, 9);
+
   const tail = parkedCar(0, 0);
   expect(crashIntoRound(tail, -3, -100, 9)?.z).toBeCloseTo(-107.2, 8);
   expect(tail.z).toBeCloseTo(16.2, 8);
@@ -192,6 +197,19 @@ test("an exact edge is part of the contact, and a corner tie resolves on the acr
   const center = car();
   expect(crashIntoBox(center, { x: 0, z: 0, heading: 0, halfWidth: 10, halfLength: 20 })).not.toBeNull();
   expect(center.x).toBeCloseTo(45.2, 9);
+});
+
+test("two angled bodies meet at the mean of their overlapping corners", () => {
+  const car = parkedCar(0, 0, 0.4);
+  const contact = crashIntoBox(car, { x: -50, z: 30, heading: 0.4, halfWidth: 25, halfLength: 45 });
+  expect(contact?.x).toBeCloseTo(-26.97347515, 8);
+  expect(contact?.z).toBeCloseTo(20.26454144, 8);
+});
+
+test("an overlap while backing away separates without a crash impulse", () => {
+  const car = { ...parkedCar(0, 0), vx: 40, vz: -160, speed: -160 };
+  expect(crashIntoRound(car, 0, 70, 12)?.impulse).toBe(0);
+  expect([car.vx, car.vz, car.spin, car.speed]).toEqual([40, -160, 0, -160]);
 });
 
 test("a tangential speed too small to scrape does not change sideways velocity", () => {
