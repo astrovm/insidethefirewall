@@ -170,14 +170,23 @@ try:
 
         # Arrow keys run and jump. No hits, so the virus can't end the run early.
         page.evaluate("() => { insideTheFirewall.game.invincible = Infinity }")
-        start_x = page.evaluate("insideTheFirewall.game.player.x")
-        page.keyboard.down("ArrowLeft" if start_x > 0 else "ArrowRight")
-        page.keyboard.press("ArrowUp")
-        page.wait_for_function("() => !insideTheFirewall.game.onGround", timeout=2000)
-        page.wait_for_timeout(200)
-        page.keyboard.up("ArrowLeft" if start_x > 0 else "ArrowRight")
-        moved = page.evaluate("insideTheFirewall.game.player.x") - start_x
-        assert abs(moved) > 30, f"Player only moved {moved} px"
+        start_x, start_y = page.evaluate("""() => {
+          const { x, y } = insideTheFirewall.game.player;
+          return [x, y];
+        }""")
+        direction = "ArrowLeft" if start_x > 0 else "ArrowRight"
+        page.keyboard.down(direction)
+        try:
+            page.keyboard.press("ArrowUp")
+            # A quick hop can start and finish in one slow browser frame.
+            # The replay records the actual position at each game update.
+            page.wait_for_function("""([x, y]) => {
+              const { player, replay } = insideTheFirewall.game;
+              return Math.abs(player.x - x) > 30 &&
+                replay.some(frame => frame.sprites[frame.player]?.y > y);
+            }""", arg=[start_x, start_y], timeout=2000)
+        finally:
+            page.keyboard.up(direction)
         print("The player runs and jumps")
 
         # Grabbing a jetpack and holding jump flies higher than any jump.
