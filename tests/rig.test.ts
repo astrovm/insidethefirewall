@@ -240,6 +240,25 @@ describe("the player as a Hit & Run character", () => {
     `);
   });
 
+  test("a tube exactly at the near-vertical threshold starts with the stable sideways normal", async () => {
+    const asset: RigData = await Bun.file(new URL("../src/assets/player/rig.json", import.meta.url)).json();
+    const rest = restingJoints(asset);
+    const x = Math.sqrt(1 - 0.9 ** 2);
+    // Compensate for the Float32 translations and the 0.02 rise at the top of the tube.
+    const neckAt: [number, number, number] = [5.376614709007299e-9, -4.768372363628259e-9, 0];
+    const bones = asset.bones.map(({ name }) => {
+      const at = rest[name];
+      if (!at) throw new Error(`Missing rest pose for ${name}`);
+      const [tx, ty, tz]: [number, number, number] = name === "Neck" ? neckAt : name === "Head" ? [x, 0.88, 0] : at;
+      return { name, parent: -1, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, tx, ty, tz, 1] };
+    });
+    const { joints, weights, normal } = playerSkin({ bones, animations: {} });
+    const neck = bones.findIndex(({ name }) => name === "Neck");
+    const offset = joints.findIndex((joint, i) => i % 4 === 0 && joint === neck && weights[i] === 1);
+    expect(offset).toBeGreaterThanOrEqual(0);
+    expect(normal[3 * (offset / 4) + 2]).toBe(-1);
+  });
+
   test("hangs a whole skin on the game's skeleton, standing on the floor", async () => {
     const rig: RigData = await Bun.file(new URL("../src/assets/player/rig.json", import.meta.url)).json();
     const skin = playerSkin(rig);

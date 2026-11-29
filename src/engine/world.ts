@@ -86,15 +86,14 @@ export class World {
 
   private startHats(match: (hat: Hat) => boolean, restart: boolean, only?: SpriteDef): Thread[] {
     // Stryker disable next-line ArrayDeclaration: An unscheduled fake entry cannot make a broadcast wait.
-    const started: Thread[] = [];
+    const started: (Thread | null)[] = [];
     for (const def of only ? [only] : this.executionOrder()) {
       for (const script of def.scripts) {
         if (!match(script.hat)) continue;
-        const thread = this.scheduler.start(def.sprite.name, script, () => script.run(this, def.sprite), restart);
-        if (thread) started.push(thread);
+        started.push(this.scheduler.start(def.sprite.name, script, () => script.run(this, def.sprite), restart));
       }
     }
-    return started;
+    return started.flatMap((thread) => thread ?? []);
   }
 
   greenFlag(): void {

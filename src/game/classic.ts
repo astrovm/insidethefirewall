@@ -155,6 +155,7 @@ const player: ScriptDef[] = [
   }),
   on("controls", function* (w, self) {
     for (;; yield) {
+      // Stryker disable next-line LogicalOperator: The other controls hats set crouch for down alone and overwrite it with walk for sideways alone in the same frame.
       if (w.keyPressed(...DOWN) && w.keyPressed(...SIDEWAYS)) self.setCostume("crouch");
     }
   }),
