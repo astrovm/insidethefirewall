@@ -1272,6 +1272,33 @@ test("the driver can hit the tall ramp wall, nudge a prop, or wreck a smoking tr
   expect(traffic.third.car.hitPoints).toBeLessThan(3);
 });
 
+test("a centered prop contact makes a sound and shakes the camera only above their impulse thresholds", () => {
+  // Measure the collision step on its own so tire drag cannot move the exact endpoints.
+  for (const [impulse, y, drive, power] of [
+    [2999, 0, true, null],
+    [3000, 0, true, null],
+    [3001, 0, true, 0],
+    [19000, 0, true, 0],
+    [19001, 0, true, 0.19001],
+    [130000, 0, true, 1],
+    [19001, 0, false, null],
+    [19001, 69.999, true, 0.19001],
+    [19001, 70, true, null],
+    [19001, 70.001, true, null],
+  ] as const) {
+    const { game, third } = world("drive");
+    const vz = ((impulse * (1 / 1500)) / 1.25) * 32;
+    Object.assign(third.car, { x: -110, y, z: 811, heading: 0, vz });
+    game["crashes"](third.car, drive);
+    const crash = game.events.filter((event) => event.type === "crash");
+    if (power === null) expect(crash).toHaveLength(0);
+    else {
+      expect(crash).toHaveLength(1);
+      expect(crash[0]?.power).toBeCloseTo(power, 10);
+    }
+  }
+});
+
 test("either front or rear corner can hit the ramp wall, but not when the car clears its top", () => {
   for (const [x, z, heading] of [[72, 1226, Math.PI], [228, 1226, Math.PI], [72, 1266, 0], [228, 1266, 0]] as const) {
     for (const y of [0, 42]) {
