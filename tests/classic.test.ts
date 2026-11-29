@@ -486,6 +486,16 @@ describe("random spots", () => {
     }
   });
 
+  test("an enlarged player already touching the right edge faces back after spawning", () => {
+    const world = fixedWorld(0.99999);
+    const player = world.sprite("player");
+    player.size = 300;
+    player.setDirection(90);
+    startGame(world);
+    expect([player.x, player.y]).toEqual([205, -100]);
+    expect(player.direction).toBe(-90);
+  });
+
   test("the penguin shows up from x -120, and bounces back in near the right edge", () => {
     const show = (share: number) => {
       const world = fixedWorld(share);
