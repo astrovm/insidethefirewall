@@ -1380,6 +1380,21 @@ test("three cars pile up in road order without hitting a pair twice", () => {
   `);
 });
 
+test("traffic rebounds and takes damage when only the first and third of four cars collide", () => {
+  const { game, third } = world();
+  const first = { ...parkedCar(800, 300), vz: 655, hitPoints: 2 };
+  const second = { ...parkedCar(1040, 300), hitPoints: 2 };
+  const thirdCar = { ...parkedCar(800, 466), vz: -480, hitPoints: 2 };
+  const fourth = { ...parkedCar(1040, 800), hitPoints: 2 };
+  third.traffic = [first, second, thirdCar, fourth].map((car, i) => ({ ...spawnTraffic(0, 600, seeded(i + 4)), car, loose: true }));
+  tick(game);
+  expect(first.vz).toBeLessThan(0);
+  expect(thirdCar.vz).toBeGreaterThan(0);
+  expect(first.hitPoints).toBeLessThan(2);
+  expect(thirdCar.hitPoints).toBeLessThan(2);
+  expect([second.vz, fourth.vz, second.hitPoints, fourth.hitPoints]).toEqual([0, 0, 2, 2]);
+});
+
 test("a virus can pass through the portal once, only at a side and inside both endpoints", () => {
   for (const [x, y, power, crosses] of [[238, -155, 5, false], [238, -154, 0, false], [238, -45, 5, false], [203, -100, 5, false], [204, -100, 5, true]] as const) {
     const game = room();

@@ -23,6 +23,35 @@ function worldWith(scripts: ScriptDef[], extra: ScriptDef[] = []): World {
 }
 
 describe("Scratch thread timing", () => {
+  test("an empty scheduler finishes its frame without running a script", () => {
+    const scheduler = new Scheduler();
+    scheduler.step();
+    expect(scheduler.current).toBeNull();
+    expect(scheduler.threads).toEqual([]);
+  });
+
+  test("a new key starts even if an unrelated thread is stored at index minus one", () => {
+    const scheduler = new Scheduler();
+    const unrelated = scheduler.start("other", {}, function* () { yield; }, false);
+    if (!unrelated) throw new Error("Expected the unrelated script to start");
+    Object.defineProperty(scheduler.threads, "-1", { value: unrelated });
+    let ran = false;
+    const key = scheduler.start("new", {}, function* () { ran = true; }, false);
+    expect(key).not.toBeNull();
+    scheduler.step();
+    expect(ran).toBe(true);
+    expect(unrelated.done).toBe(false);
+  });
+
+  test("broadcast returns just the thread handles for matching hats", () => {
+    const world = worldWith([{ hat: { broadcast: "go" }, run: function* () { yield; } }]);
+    expect(world.broadcast("no-such-hat")).toEqual([]);
+    const handles = world.broadcast("go");
+    expect(handles).toHaveLength(1);
+    expect(handles[0]).toBe(world.scheduler.threads[0]);
+    expect(handles[0]?.owner).toBe("a");
+  });
+
   test("an empty thread slot does not block scripts that come after it", () => {
     const scheduler = new Scheduler();
     let stepped = 0;

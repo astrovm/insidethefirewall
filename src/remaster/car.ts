@@ -420,7 +420,7 @@ export function crashIntoRound(car: Car, x: number, z: number, r: number): Crash
 /** Pushes the car out of a box, `half` wide and long, turned to `heading`. Returns the crash, if they touched. */
 export function crashIntoBox(car: Car, box: { x: number; z: number; heading: number; halfWidth: number; halfLength: number }): Crash | null {
   const other = { x: box.x, z: box.z, heading: box.heading, halfWidth: box.halfWidth, halfLength: box.halfLength };
-  const hit = overlap(boxOf(car), other);
+  const hit = overlap(boxOf(car), other, true);
   if (!hit) return null;
   car.x += hit.nx * hit.depth;
   car.z += hit.nz * hit.depth;
@@ -473,7 +473,7 @@ function inside(box: Box, [x, z]: [number, number]): boolean {
  * Whether two boxes overlap, by their sides: the way to push `a` out of `b`
  * the shortest, how far, and where they touch.
  */
-function overlap(a: Box, b: Box): { nx: number; nz: number; depth: number; x: number; z: number } | null {
+function overlap(a: Box, b: Box, separateContained = false): { nx: number; nz: number; depth: number; x: number; z: number } | null {
   const [ca, cb] = [boxCorners(a), boxCorners(b)];
   let best: { nx: number; nz: number; depth: number } | null = null;
   for (const heading of [a.heading, b.heading]) {
@@ -481,8 +481,10 @@ function overlap(a: Box, b: Box): { nx: number; nz: number; depth: number; x: nu
       const project = (corners: [number, number][]) => corners.map(([x, z]) => x * nx + z * nz);
       const [pa, pb] = [project(ca), project(cb)];
       const [minA, maxA, minB, maxB] = [Math.min(...pa), Math.max(...pa), Math.min(...pb), Math.max(...pb)];
-      // Measure to the opposite edge, even when one interval contains the other.
-      const depth = Math.min(maxA - minB, maxB - minA);
+      // A stationary barrier needs a full push out of containment. Two cars keep the original overlap depth.
+      const depth = separateContained
+        ? Math.min(maxA - minB, maxB - minA)
+        : Math.min(maxA, maxB) - Math.max(minA, minB);
       if (depth <= 0) return null;
       if (!best || depth < best.depth) {
         // Point it from b to a.

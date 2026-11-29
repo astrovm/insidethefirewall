@@ -21,7 +21,7 @@ export class Scheduler {
    */
   start(owner: string, key: object, make: () => Script, restart: boolean): Thread | null {
     const index = this.threads.findIndex((thread) => thread.key === key && !thread.done);
-    const existing = this.threads[index];
+    const existing = index >= 0 ? this.threads[index] : undefined;
     if (existing && !restart) return null;
     const thread: Thread = { owner, key, script: make(), done: false };
     if (existing) {
@@ -36,6 +36,8 @@ export class Scheduler {
   /** Runs every thread until it yields. Threads started now also run this frame. */
   step(): void {
     for (let i = 0; i >= 0 && i < this.threads.length; i++) {
+      // An invalid cursor cannot find more work, even if the loop condition admits it.
+      if (i >= this.threads.length) throw new RangeError("Thread cursor is past the end of the list");
       const thread = this.threads[i];
       if (!thread || thread.done) continue;
       this.current = thread;

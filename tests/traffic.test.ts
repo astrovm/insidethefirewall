@@ -740,11 +740,15 @@ test("traffic brakes for close leaders but not for cars behind or outside its la
   `);
 });
 
-test("traffic stays at the edge of range, and a nudge does not wreck a smoking car", () => {
+test("traffic stays exactly at the edge of range", () => {
   const t = onRoad("z", 1, 1700);
   expect(trafficGone(t, t.car.x, t.car.z - 2600)).toBe(false);
   expect(trafficGone(t, t.car.x + 0.1, t.car.z - 2600)).toBe(true);
   expect(trafficGone(t, t.car.x - 2601, t.car.z)).toBe(true);
+});
+
+test("a nudge does not wreck a smoking car", () => {
+  const t = onRoad("z", 1, 1700);
   expect(hitTraffic(t, 5999)).toBe(false);
   expect(t.loose).toBe(false);
   expect(hitTraffic(t, 6000)).toBe(false);

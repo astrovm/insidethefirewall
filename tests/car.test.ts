@@ -157,6 +157,7 @@ test("glancing crashes transfer sideways velocity and spin to both bodies", () =
   const other = { ...parkedCar(8, -13, Math.PI / 2), vx: -165, vz: 50 };
   const hit = crashCars(cross, other);
   if (!hit) throw new Error("Expected the cross to overlap even though no corners are inside");
+  expect(readings(cross.x, cross.z, other.x, other.z)).toBe("35.2, 0, -27.2, -13");
   trace.push(`crossed bodies contact: ${readings(hit.x, hit.z, hit.impulse)}`);
   expect(trace.join("\n")).toMatchSnapshot();
 });

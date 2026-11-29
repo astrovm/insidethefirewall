@@ -31,6 +31,20 @@ const box = (overrides: Partial<Costume> = {}): Costume => ({
 const rounded = (b: { left: number; right: number; bottom: number; top: number }) =>
   [b.left, b.right, b.bottom, b.top].map((n) => Math.round(n * 100) / 100);
 
+test("opaque sprites touch even when the overlap exceeds the maximum array length", () => {
+  const limit = Number.MAX_SAFE_INTEGER;
+  for (const costume of [
+    box({ width: 2 ** 32, height: 1, centerX: 0, centerY: 0 }),
+    box({ width: 1, height: 2 ** 32, centerX: 0, centerY: 0 }),
+    box({ width: limit * 2, height: 1, centerX: limit, centerY: 0 }),
+  ]) {
+    const make = () => new Sprite("large opaque sprite", [costume], {
+      x: 0, y: 0, size: 100, direction: 90, costume: 0, visible: true, rotationStyle: "don't rotate",
+    });
+    expect(make().isTouching(make())).toBe(true);
+  }
+});
+
 describe("bounds match the Scratch runtime", () => {
   test("player facing right and left", () => {
     expect(rounded(player().bounds())).toEqual([-23.48, 25.29, -43.35, 41.54]);
