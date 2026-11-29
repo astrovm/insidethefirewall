@@ -346,8 +346,8 @@ export function shapesNear(x: number, z: number): readonly Shape[] {
 export function floorUnder(x: number, z: number, y: number): number {
   let floor = ground(x, z);
   for (const shape of shapesNear(x, z)) {
-    const top = standOn(shape, x, z);
-    if (top !== null && top <= y + THIRD_STEP) floor = Math.max(floor, top);
+    const top = standOn(shape, x, z) ?? -Infinity;
+    if (top <= y + THIRD_STEP) floor = Math.max(floor, top);
   }
   return floor;
 }

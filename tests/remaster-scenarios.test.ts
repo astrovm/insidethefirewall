@@ -75,6 +75,8 @@ test("the platform becomes a floor at exactly one step below its lip", () => {
   expect(floorUnder(-340, 660, 78.8)).toBe(90);
   expect(floorUnder(-340, 660, 78.799)).toBe(0);
   expect(floorUnder(-340, 660, 90)).toBe(90);
+  expect(floorUnder(300, 780, Infinity)).toBe(0);
+  expect(floorUnder(-340, 660, -Infinity)).toBe(0);
 });
 
 test("a hidden pickup leaves the previous-frame draw state and a restart opens at the exact lock", () => {
@@ -1430,6 +1432,32 @@ test("virus contact stays inside terrain, scenery and the car and nudges a ball 
   expect(game["virusHits"](ball.x, ball.y + ball.r, ball.z)).toBe(true);
   expect(numbers(ball.vx, ball.vy, ball.vz)).toEqual([57.6, 76.8, 0]);
   expect(ball.asleep).toBe(false);
+});
+
+test("a live or frozen virus at exactly the player contact radius does not touch them", () => {
+  for (const freeze of [false, true]) {
+    for (const gap of [33.999, 34, 34.001]) {
+      const { game, third } = world();
+      Object.assign(third.virus, { x: third.player.x + gap, y: 40, z: third.player.z, dx: 0, dy: 0, dz: 0, warning: 0 });
+      if (freeze) game.powers.freeze = 1;
+      game["moveThirdVirus"]();
+      expect(game.events.some((event) => event.type === (freeze ? "shatter" : "hit"))).toBe(gap < 34);
+    }
+  }
+});
+
+test("a ball makes a sound only above the bounce threshold and caps the sound for hard impacts", () => {
+  for (const [impact, heard] of [[63.999, false], [64, false], [64.001, true], [500, true]] as const) {
+    const { game, third } = world();
+    const ball = { ...restingBall("fall", 570, 135, 10, [230, 30, 20]), y: 0.1, vy: 512 * DT - impact, asleep: false };
+    third.balls.set(ball.id, ball);
+    game["updateBalls"]();
+    const sound = game.events.find((event) => event.type === "bounce");
+    if (heard) expect(sound?.power).toBeCloseTo(Math.min(1, impact / 480), 12);
+    else expect(sound).toBeUndefined();
+    expect(ball.y).toBe(0);
+    expect(ball.vy).toBeGreaterThan(0);
+  }
 });
 
 test("a hop includes the exact step height and only one kick sound is emitted for a moving ball", () => {

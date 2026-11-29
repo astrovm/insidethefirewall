@@ -1391,7 +1391,7 @@ describe("retrying", () => {
 
 describe("near misses", () => {
   /** A flying virus that passes over the player's head, this far above it, to the right edge. */
-  function flyOver(game: Game, above: number): void {
+  function flyOver(game: Game, above: number): number {
     parkVirus(game);
     game.player.setXY(0, GROUND_Y);
     game.virus.visible = true;
@@ -1400,10 +1400,12 @@ describe("near misses", () => {
     game.virus.setXY(-150, 100);
     const offset = game.virus.bounds().bottom - game.player.bounds().top;
     game.virus.setXY(-150, 100 - offset + above);
+    const verticalGap = game.virus.bounds().bottom - game.player.bounds().top;
     game.events.length = 0;
     // Until it's back in the monitor.
     for (let i = 0; i < 4 / DT && game.warning === 0; i++) game.update(noInput);
     expect(game.warning).toBeGreaterThan(0);
+    return verticalGap;
   }
 
   test("a virus that flies by close without a hit makes a whoosh, once", () => {
@@ -1428,11 +1430,25 @@ describe("near misses", () => {
 
   test("right at the near miss distance still counts, a little further doesn't", () => {
     const close = started();
-    flyOver(close, NEAR_MISS - 0.5);
+    close.player.size = close.virus.size = 100;
+    expect(flyOver(close, NEAR_MISS)).toBe(NEAR_MISS);
     expect(types(close.events)).toContain("nearMiss");
     const far = started();
-    flyOver(far, NEAR_MISS + 3);
+    far.player.size = far.virus.size = 100;
+    expect(flyOver(far, NEAR_MISS + 0.001)).toBeGreaterThan(NEAR_MISS);
     expect(types(far.events)).not.toContain("nearMiss");
+  });
+
+  test("a fast virus divides one frame's travel into short moves without speeding it up", () => {
+    const game = started();
+    game.virus.size = 100;
+    game.virus.setDirection(90);
+    game.virus.setXY(-180, 110);
+    game.virus.visible = true;
+    game.warning = 0;
+    game.speed = 3600;
+    game.update(noInput);
+    expect([game.virus.x, game.virus.y, game.warning]).toEqual([-150, 110, 0]);
   });
 
   test("a hit, or flying by while invincible, isn't a near miss", () => {
