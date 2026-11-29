@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { World } from "../src/engine/world.ts";
 import { costumes, createClassic } from "../src/game/classic.ts";
-import { newWorld, press, run, runUntil, soundsPlayed, startGame, touchPlayer } from "./support.ts";
+import { boundThreadStarts, newWorld, press, run, runUntil, soundsPlayed, startGame, touchPlayer } from "./support.ts";
 
 /** A world where every "pick random" gives the same share of its range. */
 function fixedWorld(share: number): World {
-  const world = new World(createClassic(), () => share);
+  const world = boundThreadStarts(new World(createClassic(), () => share));
   world.greenFlag();
   world.step();
   return world;

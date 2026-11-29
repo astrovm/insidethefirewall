@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Sprite } from "../src/engine/sprite.ts";
 import { World, type ScriptDef } from "../src/engine/world.ts";
 import { Scheduler } from "../src/engine/threads.ts";
+import { boundThreadStarts } from "./support.ts";
 
 function worldWith(scripts: ScriptDef[], extra: ScriptDef[] = []): World {
   const sprite = (name: string) =>
@@ -10,7 +11,7 @@ function worldWith(scripts: ScriptDef[], extra: ScriptDef[] = []): World {
       [{ name: "c", file: "c.svg", x: 0, y: 0, width: 1, height: 1, centerX: 0, centerY: 0, smooth: true }],
       { x: 0, y: 0, direction: 90, size: 100, costume: 0, visible: true, rotationStyle: "all around" },
     );
-  return new World({
+  return boundThreadStarts(new World({
     stage: sprite("stage").currentCostume,
     sprites: [
       { sprite: sprite("a"), scripts },
@@ -19,7 +20,7 @@ function worldWith(scripts: ScriptDef[], extra: ScriptDef[] = []): World {
     variables: { n: 0, log: 0 },
     monitors: [],
     sounds: { beep: 0.5 },
-  });
+  }));
 }
 
 describe("Scratch thread timing", () => {

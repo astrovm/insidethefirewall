@@ -14,9 +14,25 @@ export function seeded(seed: number): () => number {
 }
 
 export function newWorld(seed = 1): World {
-  const world = new World(createClassic(), seeded(seed));
+  const world = boundThreadStarts(new World(createClassic(), seeded(seed)));
   world.greenFlag();
   world.step();
+  return world;
+}
+
+/** Fail a test instead of letting a broken broadcast start scripts forever in one frame. */
+export function boundThreadStarts(world: World): World {
+  const start = world.scheduler.start.bind(world.scheduler);
+  let frame = world.tick;
+  let starts = 0;
+  world.scheduler.start = (...args) => {
+    if (world.tick !== frame) {
+      frame = world.tick;
+      starts = 0;
+    }
+    if (++starts > 256) throw new Error(`Too many script starts in frame ${frame}`);
+    return start(...args);
+  };
   return world;
 }
 

@@ -37,7 +37,10 @@ export class Scheduler {
   step(): void {
     for (let i = 0; i >= 0 && i < this.threads.length; i++) {
       // An invalid cursor cannot find more work, even if the loop condition admits it.
-      if (i >= this.threads.length) throw new RangeError("Thread cursor is past the end of the list");
+      if (i >= this.threads.length) {
+        // Stryker disable next-line StringLiteral: This text only describes a rejected cursor.
+        throw new RangeError("Thread cursor is past the end of the list");
+      }
       const thread = this.threads[i];
       if (!thread || thread.done) continue;
       this.current = thread;
