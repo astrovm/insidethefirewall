@@ -581,6 +581,19 @@ test("on-foot controls approach target speed on both axes and turn the short way
   `);
 });
 
+test("walking straight ahead turns the player without a sideways input", () => {
+  const { game, third } = world();
+  third.player.facing = Math.PI / 2;
+  tick(game, { forward: true });
+  expect(third.player.z).toBeGreaterThan(135);
+  expect(third.player.facing).toBeLessThan(Math.PI / 2);
+  expect(game.player.currentCostume.name).toBe("walk1");
+  const facing = third.player.facing;
+  tick(game, { forward: true, down: true });
+  expect(third.player.facing).toBe(facing);
+  expect(game.player.currentCostume.name).toBe("normal");
+});
+
 test("walking slides along the ramp walls and keeps a pushed ball out of a wall", () => {
   const observations: unknown[] = [];
   for (const [label, position, input] of [
