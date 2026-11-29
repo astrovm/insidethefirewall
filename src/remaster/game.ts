@@ -1895,8 +1895,10 @@ export function replayFrame(replay: ReplayFrame[], seconds: number): ReplayFrame
  */
 export function hl3Shown(seconds: number): boolean {
   // A hair early, so adding up many small updates still lands on time.
-  const t = seconds - HL3_AFTER + 1e-9;
-  if (t < 0) return false;
+  const early = 1e-9;
+  // The rounded lower bound still comes before the first flash.
+  if (seconds <= HL3_AFTER - early) return false;
+  const t = seconds - HL3_AFTER + early;
   const cycle = t % 14;
   return cycle < 2 || (cycle >= 4 && cycle < 6);
 }

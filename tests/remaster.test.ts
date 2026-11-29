@@ -784,6 +784,12 @@ describe("game over", () => {
     expect(shown).toEqual([false, false, true, true, false, true, false, false, true, false, true]);
   });
 
+  test("the Half-Life 3 logo starts after the exact rounded early bound", () => {
+    const lowerBound = 10 - 1e-9;
+    const frameSpacing = 2 ** -49;
+    expect([lowerBound - frameSpacing, lowerBound, lowerBound + frameSpacing].map(hl3Shown)).toEqual([false, false, true]);
+  });
+
   test("the Half-Life 3 logo uses the same open and closed endpoints late in its schedule", () => {
     // At this time the early-frame tolerance rounds away, so ends of the cycle are exact.
     const cycle = 14 * 3_000_000 + 10;
