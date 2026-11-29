@@ -456,6 +456,20 @@ describe("the virus", () => {
     expect(game.target.x).toBe(-200);
   });
 
+  test("a virus crosses the room only if it hits the wall inside the portal", () => {
+    for (const [y, enters] of [[-156, false], [-154, true], [-46, true], [-44, false]] as const) {
+      const game = started();
+      game.player.setXY(0, GROUND_Y);
+      launch(game);
+      game.cheat("portal");
+      game.virus.setXY(239, y);
+      game.virus.setDirection(90);
+      run(game, DT);
+      expect(types(game.events).includes("portal")).toBe(enters);
+      expect([game.virus.x, game.virus.y]).toEqual(enters ? [-210, y] : [VIRUS_SPAWN.x, VIRUS_SPAWN.y]);
+    }
+  });
+
   test("warns for less time as it gets faster", () => {
     const game = started();
     launch(game);
@@ -800,6 +814,16 @@ describe("difficulty", () => {
 });
 
 describe("power-ups", () => {
+  test("the breakout paddle moves at 480 pixels a second and carries the waiting ball", () => {
+    const game = started();
+    game.player.setXY(0, GROUND_Y);
+    game.cheat("ball");
+    run(game, 0.25, { right: true });
+    expect(game.breakout?.paddle).toBeCloseTo(120, 8);
+    expect(game.breakout?.ball.x).toBeCloseTo(120, 8);
+    expect(game.breakout?.ball.stuck).toBe(true);
+  });
+
   /** A game with a power-up of a kind on stage, far from the player. */
   function withPowerUp(kind: PowerUpKind): Game {
     const game = started();
@@ -1246,6 +1270,20 @@ describe("screen", () => {
     expect(fader.value).toBe(1);
     fader.update(0.3);
     expect(fader.value).toBe(0);
+  });
+
+  test("an immediate screen change cancels a queued fade and leaves the next one usable", () => {
+    const fader = new Fader();
+    let changed = 0;
+    fader.to(() => (changed += 10));
+    fader.update(0.1);
+    fader.fadeIn();
+    expect(fader.busy).toBe(false);
+    fader.update(0.3);
+    expect([changed, fader.value]).toEqual([0, 0]);
+    fader.to(() => changed++);
+    fader.update(0.2);
+    expect([changed, fader.value, fader.busy]).toEqual([1, 1, false]);
   });
 });
 
@@ -2042,6 +2080,7 @@ describe("the 3D world", () => {
     const top = (kind: Shape["kind"], d: number) => standOn({ ...at, kind, top: kind === "post" ? 220 : shapeTop(kind, at.r) }, d, 0);
     expect([top("cylinder", 39), top("cylinder", 41), top("box", 33), top("box", 35)]).toEqual([56, null, 56, null]);
     expect([top("cone", 0), top("post", 0), top("sphere", 0)]).toEqual([null, null, null]);
+    expect([top("cylinder", 40), top("box", 34)]).toEqual([null, null]);
     // Only what's below the feet, or a step up, is under them.
     const [cx, cz] = [3 * THIRD_CELL, 2 * THIRD_CELL];
     const shape = shapesNear(cx, cz).find((s) => s.kind === "cylinder" || s.kind === "box")!;
@@ -2050,9 +2089,76 @@ describe("the 3D world", () => {
   });
 
   test("the shapes near a point are as tall as they're drawn", () => {
-    for (const shape of shapesNear(3 * THIRD_CELL, 2 * THIRD_CELL)) {
-      expect(shape.top).toBeCloseTo(shape.kind === "cone" ? shape.r * 2.5 : shape.kind === "sphere" ? shape.r * 2 : shape.r * 1.4, 9);
+    expect([shapeTop("box", 40), shapeTop("cone", 40), shapeTop("cylinder", 40), shapeTop("sphere", 40)]).toEqual([56, 100, 56, 80]);
+    expect(shapesNear(0, 600).filter((shape) => shape.z >= 520 && shape.z <= 920 && Math.abs(shape.x) <= 370)).toEqual([
+      { kind: "box", x: -340, z: 660, r: 64, top: 90 },
+      { kind: "cone", x: 300, z: 780, r: 46, top: 120 },
+      { kind: "cylinder", x: -110, z: 920, r: 52, top: 70 },
+      { kind: "post", x: -370, z: 520, r: 6, top: 220 },
+    ]);
+    const shapes = Array.from({ length: 12 }, (_, i) => cellShapes(i + 1, 2)).flat();
+    expect(new Set(shapes.map(({ kind }) => kind))).toEqual(new Set(["box", "cone", "cylinder", "sphere"]));
+    for (const { color } of shapes) {
+      expect(color).toHaveLength(3);
+      expect(color.every((channel) => Number.isInteger(channel) && channel >= 0 && channel <= 255)).toBe(true);
     }
+  });
+
+  test("a grounded kick hops less than a jump", () => {
+    const game = onFoot();
+    const p = game.third?.player;
+    if (!p) throw new Error("Expected a player in the 3D world");
+    run(game, DT, { kickPressed: true });
+    expect(p.y).toBeGreaterThan(0);
+    expect(p.vy).toBeGreaterThan(2 * METER);
+    expect(p.vy).toBeLessThan(3 * METER);
+  });
+
+  test("soft landings and ball bounces stay quiet", () => {
+    for (const [vy, audible] of [[-1 * METER, false], [-3 * METER, true]] as const) {
+      const game = onFoot();
+      const third = game.third;
+      if (!third) throw new Error("Expected the 3D world");
+      Object.assign(third.player, { x: 600, z: 100, y: 0.1, vy });
+      const ball = restingBall("drop", 700, 100, 20, [1, 1, 1]);
+      Object.assign(ball, { y: 0.1, vy, asleep: false });
+      third.balls.set(ball.id, ball);
+      game.events.length = 0;
+      run(game, DT);
+      expect(third.player.y).toBe(0);
+      expect(ball.vy).toBeGreaterThan(0);
+      expect(types(game.events).includes("footLand")).toBe(audible);
+      expect(types(game.events).includes("bounce")).toBe(audible);
+    }
+  });
+
+  test("the player can push a low floating ball with their torso", () => {
+    const game = onFoot();
+    const third = game.third;
+    if (!third) throw new Error("Expected the 3D world");
+    Object.assign(third.player, { x: 600, z: 100 });
+    const ball = restingBall("floating", 600, 131, 20, [1, 1, 1]);
+    ball.y = 50;
+    third.balls.set(ball.id, ball);
+    run(game, DT, { forward: true });
+    expect(ball.z).toBeGreaterThan(133);
+    expect(ball.vz).toBeGreaterThan(0);
+  });
+
+  test("the sedan can clip a ball floating below its roof", () => {
+    const game = onFoot();
+    const third = game.third;
+    if (!third) throw new Error("Expected the 3D world");
+    Object.assign(third.player, { x: 450, z: 100 });
+    Object.assign(third.car, { x: 600, z: 100, vz: 150 });
+    const low = restingBall("below roof", 600, 172, 20, [1, 1, 1]);
+    const high = restingBall("above roof", 620, 172, 20, [1, 1, 1]);
+    [low.y, high.y] = [30, 100];
+    third.balls.set(low.id, low);
+    third.balls.set(high.id, high);
+    run(game, DT);
+    expect(low.vz).toBeGreaterThan(150);
+    expect([high.vz, high.asleep]).toEqual([0, true]);
   });
 
   test("walking into a ball rolls it away ahead, and it stops a while later", () => {

@@ -31,6 +31,8 @@ test("other events do not shake or flash", () => {
   for (const type of ["land", "jump", "launch"] as const) effects.handle({ type, x: 0, y: 0 });
   effects.handle({ type: "pickup", x: 0, y: 0, full: false });
   effects.handle({ type: "nearMiss" });
+  effects.handle({ type: "bounce", power: 0.5 });
+  effects.handle({ type: "carLand", power: 0.5 });
   effects.handle({ type: "appear", thing: "penguin" });
   effects.handle({ type: "ending", kind: "jetpack", left: 1 });
   effects.handle({ type: "lost", time: 3 });

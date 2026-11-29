@@ -4,6 +4,8 @@ import { formatTime } from "./render.ts";
 import { FASTEST } from "./settings.ts";
 
 const KEY = "insidethefirewall.best";
+type BestStorage = Pick<Storage, "getItem" | "setItem">;
+const NO_STORAGE: BestStorage = { getItem: () => null, setItem: () => {} };
 
 /**
  * The longest time survived, kept in the browser, with the game speed it was
@@ -12,27 +14,24 @@ const KEY = "insidethefirewall.best";
 export class Best {
   private seconds = 0;
   private playedAt = 1;
+  private readonly storage: BestStorage;
 
-  constructor(private readonly storage: Pick<Storage, "getItem" | "setItem"> | null) {
+  constructor(storage: BestStorage | null) {
+    this.storage = storage ?? NO_STORAGE;
     try {
-      this.load(storage?.getItem(KEY) ?? null);
+      this.load(String(this.storage.getItem(KEY)));
     } catch {
       // Storage can be blocked. Start from zero.
     }
   }
 
   /** Saved as {"seconds", "speed"}. Older versions saved only the seconds. */
-  private load(saved: string | null): void {
-    let data: unknown = null;
-    try {
-      data = JSON.parse(saved ?? "null");
-    } catch {
-      return;
-    }
+  private load(saved: string): void {
+    let data: unknown = JSON.parse(saved);
     if (typeof data === "number") data = { seconds: data, speed: 1 };
-    if (!data || typeof data !== "object") return;
-    const { seconds, speed } = data as Record<string, unknown>;
-    if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0) return;
+    // Null and other JSON values without a seconds property are not records.
+    const { seconds, speed } = Object(data) as Record<string, unknown>;
+    if (typeof seconds !== "number" || !(seconds > 0 && seconds < Infinity)) return;
     this.seconds = Math.floor(seconds);
     this.playedAt = typeof speed === "number" && speed > 0 && speed <= FASTEST ? speed : 1;
   }
@@ -59,7 +58,7 @@ export class Best {
     this.seconds = whole;
     this.playedAt = speed;
     try {
-      this.storage?.setItem(KEY, JSON.stringify({ seconds: whole, speed }));
+      this.storage.setItem(KEY, JSON.stringify({ seconds: whole, speed }));
     } catch {
       // Keep it for this visit at least.
     }

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Best } from "../src/remaster/best.ts";
+import { FASTEST } from "../src/remaster/settings.ts";
 
 /** In-memory storage, like localStorage. */
 function memory(initial: Record<string, string> = {}) {
@@ -50,4 +51,21 @@ describe("best time", () => {
     }
   });
 
+  test("loads the fastest playable speed but ignores records with no survival time", () => {
+    const saved = (seconds: number) => memory({ "insidethefirewall.best": JSON.stringify({ seconds, speed: FASTEST }) });
+    expect(new Best(saved(9)).speed).toBe(FASTEST);
+    expect(new Best(saved(0)).speed).toBe(1);
+    expect(new Best(saved(Infinity)).speed).toBe(1);
+    expect(new Best(memory({ "insidethefirewall.best": `{"seconds":1e999,"speed":${FASTEST}}` })).speed).toBe(1);
+  });
+
+  test("keeps this visit's record if browser storage is missing or blocked", () => {
+    const blocked = () => { throw new Error("Storage is blocked"); };
+    for (const storage of [null, { getItem: blocked, setItem: blocked }]) {
+      const best = new Best(storage);
+      expect(best.value).toBe(0);
+      expect(best.record(23, 0.5)).toBe(true);
+      expect([best.value, best.speed]).toEqual([23, 0.5]);
+    }
+  });
 });
