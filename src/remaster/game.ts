@@ -1203,8 +1203,11 @@ export class Game {
       for (const ball of balls) if (Math.hypot(ball.x - car.x, ball.z - car.z) < CAR_BOUNDING_RADIUS + ball.r) hardest = Math.max(hardest, carHitsBall(car, ball, CAR_HEIGHT));
     }
     for (const ball of balls) hardest = Math.max(hardest, moveBall(ball, DT, floorUnder, shapesNear(ball.x, ball.z)));
-    for (let a = 0; a < balls.length; a++) {
-      for (let b = a + 1; b < balls.length; b++) if (!balls[a]!.asleep || !balls[b]!.asleep) hardest = Math.max(hardest, collideBalls(balls[a]!, balls[b]!));
+    for (const [i, a] of balls.entries()) {
+      for (let j = i + 1; j < balls.length; j++) {
+        const b = balls[j]!;
+        if (!a.asleep || !b.asleep) hardest = Math.max(hardest, collideBalls(a, b));
+      }
     }
     if (hardest > BOUNCE_HEARD) this.events.push({ type: "bounce", power: Math.min(1, hardest / (15 * METER)) });
   }

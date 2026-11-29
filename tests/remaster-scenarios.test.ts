@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { CELL, cellCoins, spawnTraffic } from "../src/remaster/streets.ts";
 import { restingBall } from "../src/remaster/balls.ts";
 import { carPoint, parkedCar } from "../src/remaster/car.ts";
-import { AIM_LOCK, cellBalls, cellShapes, DT, ESCAPE_BURST, ESCAPE_STUCK, flameCostumes, floorUnder, Game, GROUND_Y, noInput, PORTAL_X, powerUpCostumes, RETRY_LOCK, RUN_ACCELERATION, SCREEN, THIRD_IN, THIRD_OUT, THIRD_TIME, WRECK_BURN, type Cheat, type Input } from "../src/remaster/game.ts";
+import { AIM_LOCK, cellBalls, cellShapes, DT, ESCAPE_BURST, ESCAPE_STUCK, flameCostumes, floorUnder, Game, GROUND_Y, noInput, PORTAL_X, powerUpCostumes, RETRY_LOCK, RUN_ACCELERATION, SCREEN, THIRD_IN, THIRD_OUT, THIRD_TIME, wrapAround, WRECK_BURN, type Cheat, type Input } from "../src/remaster/game.ts";
 import { seeded } from "./support.ts";
 
 function room(seed = 17): Game {
@@ -114,6 +114,34 @@ test("hit-stop holds the frame only when more than the time tolerance remains", 
     expect(game.time).toBe(elapsed);
     tick(game);
     expect(game.time).toBe(elapsed + DT);
+  }
+});
+
+test("time runs normally once a slowdown is close enough to end, but does not snap early", () => {
+  for (const [start, end] of [[0.995, 0.9955], [0.9995, 1]] as const) {
+    const game = room();
+    game.virus.visible = false;
+    game.timeScale = start;
+    tick(game);
+    expect(game.timeScale).toBeCloseTo(end, 12);
+  }
+});
+
+test("jetpack travel wraps in either direction and at both stage boundaries", () => {
+  expect([-721, -480, -241, -240, 0, 239, 240, 241, 480, 721].map(wrapAround)).toEqual([
+    239, 0, 239, -240, 0, 239, -240, -239, 0, -239,
+  ]);
+});
+
+test("a new power-up moves away from the player and wraps only when it would land past the stage", () => {
+  for (const [draw, playerX, pickupX] of [[0, 0, 160], [80, 0, 80], [100, 100, -60], [-100, -90, 60]] as const) {
+    const game = new Game(() => (draw + 200.5) / 401);
+    game.start();
+    game.player.setXY(playerX, GROUND_Y);
+    game.cheat("powerUpNow");
+    tick(game);
+    expect(game.powerUp.visible).toBe(true);
+    expect(game.powerUp.x).toBe(pickupX);
   }
 });
 
@@ -1368,6 +1396,41 @@ test("virus contact stays inside terrain, scenery and the car and nudges a ball 
   expect(ball.asleep).toBe(false);
 });
 
+test("a hop includes the exact step height and only one kick sound is emitted for a moving ball", () => {
+  for (const [y, double] of [[11.2, false], [11.201, true]] as const) {
+    const { game, third } = world();
+    Object.assign(third.player, { y, vy: 0, jumps: 0 });
+    game["hop"]();
+    expect(game.events).toEqual([{ type: "hop", double }]);
+  }
+
+  const { game, third } = world();
+  Object.assign(third.player, { x: 0, y: 0, z: 0, facing: 0, kick: 0.1 });
+  const ball = restingBall("foot", 0, 19.2, 20, [230, 30, 20]);
+  third.balls.set(ball.id, ball);
+  game["kickBalls"]();
+  game["kickBalls"]();
+  expect(game.events).toEqual([{ type: "bounce", power: 1 }]);
+  expect(ball.vz).toBeGreaterThan(0);
+  for (const [x, hits] of [[41.6, true], [41.601, false]] as const) {
+    game.events.length = 0;
+    Object.assign(third.virus, { x, y: 25.6, z: 19.2, kicked: false });
+    game["kickVirus"]();
+    expect(game.events).toEqual(hits ? [{ type: "smash" }] : []);
+  }
+});
+
+test("a row of three balls passes the impact from the first ball through the others in order", () => {
+  const { game, third } = world();
+  const balls = [620, 650, 680].map((x) => restingBall(String(x), x, 170, 16, [230, 30, 20]));
+  const first = balls[0];
+  if (!first) throw new Error("Expected the first ball");
+  Object.assign(first, { vx: 120, asleep: false });
+  for (const ball of balls) third.balls.set(ball.id, ball);
+  game["updateBalls"]();
+  expect(numbers(...balls.map((ball) => ball.vx))).toEqual([11.8937766, 10.7043989, 96.3395904]);
+});
+
 test("a parked car shoves along its length when the two directions are equally close", () => {
   const { game, third } = world();
   const car = parkedCar(0, 0);
@@ -1537,6 +1600,11 @@ test("escape lets the player move after the last burst frame and frees the virus
     expect(game.virus.visible).toBe(freed);
     expect(game.escapeTime).toBe(freed ? Infinity : time);
   }
+  const game = room();
+  game.cheat("escape");
+  game.escapeTime = ESCAPE_STUCK;
+  tick(game);
+  expect(game.escapeTime).toBe(ESCAPE_STUCK);
 });
 
 test("the hit costume and virus aim change on their exact frames", () => {
