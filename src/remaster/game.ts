@@ -514,21 +514,6 @@ function sprite(
   return new Sprite(name, list, { x, y, size, direction, costume: 0, visible: false, rotationStyle });
 }
 
-/** Seconds counter that fires once every `every` seconds. */
-class Timer {
-  left: number;
-  constructor(public every: number) {
-    this.left = every;
-  }
-  /** Counts down and says whether it went off. */
-  tick(): boolean {
-    this.left -= DT;
-    if (this.left > 1e-9) return false;
-    this.left += this.every;
-    return true;
-  }
-}
-
 export class Game {
   phase: Phase = "title";
   /** Seconds survived. The HUD shows whole seconds, like the 2013 Time monitor. */
@@ -611,7 +596,7 @@ export class Game {
   private walkTime = 0;
   private hitTime = Infinity;
   private pickupShown = 0;
-  private gladosTimer = new Timer(GLADOS_AFTER);
+  private gladosLeft = GLADOS_AFTER;
   private hl3Clicked = false;
 
   constructor(readonly random: () => number = Math.random) {
@@ -976,6 +961,7 @@ export class Game {
       const [ux, uz] = distance > 0 ? [dx / distance, dz / distance] : [0, -1];
       // Pushed out, but not into a ramp's wall.
       if (!blocked(shape.x + ux * reach, shape.z + uz * reach)) [x, z] = [shape.x + ux * reach, shape.z + uz * reach];
+      // Stryker disable next-line ArrayDeclaration: The fixed and generated props leave more than a player width of clearance around ramps.
       else [x, z] = [p.x, p.z];
     }
     // Balls roll out of the way, unless they're stuck against something, then they're in the way.
@@ -1291,7 +1277,7 @@ export class Game {
         return;
       }
       // Flew past the player.
-      if (Math.hypot(v.x - p.x, v.z - p.z) > 650 || v.y < -20) {
+      if (Math.hypot(v.x - p.x, v.z - p.z) > 650) {
         this.respawnThirdVirus();
         return;
       }
@@ -1742,7 +1728,7 @@ export class Game {
     this.events.push({ type: "music", playing: false });
     this.events.push({ type: "sound", sound: "death" });
     this.events.push({ type: "lost", time: Math.floor(this.time) });
-    this.gladosTimer = new Timer(GLADOS_AFTER);
+    this.gladosLeft = GLADOS_AFTER;
     this.overTime = 0;
 
     const { player, virus, monitor, pickup, gameOver, hl3 } = this;
@@ -1760,10 +1746,10 @@ export class Game {
   }
 
   private updateOver(): void {
-    if (this.gladosTimer.tick()) {
+    this.gladosLeft -= DT;
+    if (!(this.gladosLeft > 1e-9)) {
       this.events.push({ type: "sound", sound: "glados" });
-      this.gladosTimer.every = GLADOS_AFTER + sounds.glados;
-      this.gladosTimer.left = this.gladosTimer.every;
+      this.gladosLeft = GLADOS_AFTER + sounds.glados;
     }
     const before = this.overTime;
     this.overTime += DT;

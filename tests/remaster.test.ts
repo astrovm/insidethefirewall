@@ -714,7 +714,9 @@ describe("game over", () => {
     run(game, DT);
     expect(game.events).toEqual([{ type: "sound", sound: "glados" }]);
     game.events.length = 0;
-    run(game, 6 + 8506221 / 48000 - 2 * DT);
+    run(game, DT);
+    expect(game.events).toEqual([]);
+    run(game, 6 + 8506221 / 48000 - 3 * DT);
     expect(game.events).toEqual([]);
     run(game, 2 * DT);
     expect(game.events).toEqual([{ type: "sound", sound: "glados" }]);

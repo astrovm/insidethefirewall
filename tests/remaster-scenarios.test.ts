@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { CELL, cellCoins, spawnTraffic } from "../src/remaster/streets.ts";
 import { restingBall } from "../src/remaster/balls.ts";
-import { parkedCar } from "../src/remaster/car.ts";
-import { cellBalls, cellShapes, DT, Game, noInput, PORTAL_X, RUN_ACCELERATION, SCREEN, THIRD_IN, WRECK_BURN, type Cheat, type Input } from "../src/remaster/game.ts";
+import { carPoint, parkedCar } from "../src/remaster/car.ts";
+import { cellBalls, cellShapes, DT, floorUnder, Game, GROUND_Y, noInput, PORTAL_X, RETRY_LOCK, RUN_ACCELERATION, SCREEN, THIRD_IN, WRECK_BURN, type Cheat, type Input } from "../src/remaster/game.ts";
 import { seeded } from "./support.ts";
 
 function room(seed = 17): Game {
@@ -39,7 +39,10 @@ test("the world generates distinct stable cells with scenery and balls off the r
   expect(cells.map(([i, j]) => {
     const shapes = cellShapes(i, j);
     expect(cellShapes(i, j)).toBe(shapes);
-    expect(cellBalls(i, j).every((shape) => shape.kind === "sphere")).toBe(true);
+    const balls = cellBalls(i, j);
+    if (i === 0 && j === 0) {
+      expect(balls).toEqual([{ id: "0,0,0", kind: "sphere", x: 270, z: 300, r: 26, color: [230, 30, 20] }]);
+    } else expect(balls).toEqual(shapes.filter((shape) => shape.kind === "sphere"));
     return `${i},${j}: ${shapes.map(({ id, kind, x, z, r, color }) => [id, kind, ...numbers(x, z, r), color.join("/")].join(" ")).join(" | ")}`;
   })).toMatchInlineSnapshot(`
     [
@@ -66,6 +69,51 @@ test("the world generates distinct stable cells with scenery and balls off the r
   fillsBeforeFlush(31);
   // The fresh cache now has the cell that triggered the flush and the one we reloaded.
   expect(fillsBeforeFlush(32)).toBe(400);
+});
+
+test("the platform becomes a floor at exactly one step below its lip", () => {
+  expect(floorUnder(-340, 660, 78.8)).toBe(90);
+  expect(floorUnder(-340, 660, 78.799)).toBe(0);
+  expect(floorUnder(-340, 660, 90)).toBe(90);
+});
+
+test("a hidden pickup leaves the previous-frame draw state and a restart opens at the exact lock", () => {
+  const game = room();
+  game.pickup.setXY(-120, -25);
+  game.pickup.visible = true;
+  tick(game, { right: true });
+  expect(game.previous.has(game.pickup)).toBe(true);
+  expect(game.previous.get(game.player)).toEqual({ x: 0, y: GROUND_Y });
+  game.pickup.visible = false;
+  tick(game);
+  expect(game.previous.has(game.pickup)).toBe(false);
+  game.phase = "over";
+  game.overTime = RETRY_LOCK - 1e-9 - 1e-6;
+  expect(game.canRetry).toBe(false);
+  game.overTime = RETRY_LOCK - 1e-9;
+  expect(game.canRetry).toBe(true);
+});
+
+test("shoes reach their tuned top speed and the jetpack can settle on the floor at zero vertical speed", () => {
+  const runner = room();
+  runner.virus.visible = false;
+  runner.cheat("shoes");
+  for (let i = 0; i < 20; i++) tick(runner, { right: true });
+  expect(runner.vx).toBe(960);
+  runner.powers.shoes = DT;
+  tick(runner, { right: true });
+  expect(runner.vx).toBe(960);
+  tick(runner, { right: true });
+  expect(runner.vx).toBe(910);
+
+  const hover = room();
+  hover.virus.visible = false;
+  hover.cheat("jetpack");
+  hover.onGround = false;
+  tick(hover);
+  expect([hover.onGround, hover.vy, hover.player.y]).toEqual([true, 0, GROUND_Y]);
+  tick(hover);
+  expect(hover.events.filter((event) => event.type === "land")).toHaveLength(1);
 });
 
 test("cheats obey the current screen and leave the next run in a clean state", () => {
@@ -610,6 +658,24 @@ test("a ball trapped against a ramp stays put, and the player backs out only if 
   }
 });
 
+test("the walker checks each foot corner at the ramp, even when the middle has room", () => {
+  for (const [x, z, side] of [[83, 1035, 1], [83, 1165, 1], [217, 1035, -1], [217, 1165, -1]] as const) {
+    const { game, third } = world();
+    Object.assign(third.player, { x, z, vx: side * 240 });
+    tick(game, { right: side === 1, left: side === -1 });
+    expect([third.player.x, third.player.z]).toEqual([x, z]);
+  }
+  const shallower = world();
+  Object.assign(shallower.third.player, { x: 83, z: 1040 - 12.8 * Math.SQRT1_2, vx: 240 });
+  tick(shallower.game, { right: true });
+  expect(shallower.third.player.x).toBeGreaterThan(83);
+
+  const middle = world();
+  Object.assign(middle.third.player, { x: 150, y: 32.5, z: 1161, vz: -300 });
+  tick(middle.game, { down: true });
+  expect(middle.third.player.z).toBe(1161);
+});
+
 test("a parked traffic car pushes the walker out of the nearest face", () => {
   const observations: unknown[] = [];
   for (const [label, across, along, y] of [
@@ -790,7 +856,7 @@ test("three-dimensional virus aiming, launch, flight and respawn use all axes", 
     if (scene === "launch") v.warning = DT;
     if (scene === "kicked") v.kicked = true;
     if (scene === "at range" || scene === "beyond range") Object.assign(v, { x: third.player.x + (scene === "at range" ? 650 : 650.5), y: 400, z: third.player.z, dx: 0, dy: 0, dz: 0 });
-    if (scene === "floor") Object.assign(v, { x: 604, z: 256, y: -20, dx: 0, dy: 0, dz: 0 });
+    if (scene === "floor") Object.assign(v, { x: 604, z: 256, y: -20.01, dx: 0, dy: 0, dz: 0 });
     if (scene === "parked car" || scene === "above parked car") {
       Object.assign(third.car, { x: 600, y: 4, z: 480, heading: 0.53 });
       Object.assign(v, { x: 615, z: 508, y: scene === "parked car" ? 48.8 : 49, dx: 0, dy: 0, dz: 0 });
@@ -830,6 +896,21 @@ test("a returning virus spawns above the tall post only inside its twenty-pixel 
   }
 });
 
+test("a returning virus lines up ahead of the sedan with the drawn side offset", () => {
+  const game = new Game(() => 0.75);
+  game.start();
+  game.cheat("drive");
+  const third = game.third;
+  if (!third) throw new Error("Expected the 3D world");
+  third.time = THIRD_IN;
+  Object.assign(third.car, { x: 570, z: 135, heading: Math.PI / 3 });
+  Object.assign(third.player, { x: 570, z: 135 });
+  Object.assign(third.virus, { x: 1570, y: 400, z: 135, warning: 0, dx: 0, dy: 0, dz: 0 });
+  tick(game);
+  expect(numbers(third.virus.x, third.virus.y, third.virus.z)).toEqual([1023.1921938, 120, 310.0480947]);
+  expect(third.virus.warning).toBeGreaterThan(0);
+});
+
 test("the driver reaches the virus only inside the sedan's front and vertical limits", () => {
   for (const [dx, dz, y, hits] of [
     [0, 69.9, 24, true], [0, 70, 24, false],
@@ -841,6 +922,22 @@ test("the driver reaches the virus only inside the sedan's front and vertical li
     Object.assign(third.virus, { x: third.car.x + dx, z: third.car.z + dz, y, warning: 0, dx: 0, dy: 0, dz: 0 });
     tick(game);
     expect(game.events.some((event) => event.type === "smash")).toBe(hits);
+  }
+});
+
+test("the virus splats only inside the whole rotated body of a parked car", () => {
+  for (const [across, along, y, hits] of [
+    [34, 45, 21, true], [36, 45, 21, false], [-36, -60, 21, false],
+    [27, 63, 21, true], [27, 65, 21, false],
+    [-34, -104, 21, true], [-34, -109, 21, false],
+    [0, 0, 3.99, false], [0, 0, 4, true], [0, 0, 48.8, true], [0, 0, 48.81, false],
+  ] as const) {
+    const { game, third } = world();
+    Object.assign(third.car, { x: 520, y: 4, z: 440, heading: 0.61 });
+    const [x, z] = carPoint(third.car, across, along);
+    Object.assign(third.virus, { x, y, z, warning: 0, dx: 0, dy: 0, dz: 0 });
+    tick(game);
+    expect(game.events.some((event) => event.type === "splat")).toBe(hits);
   }
 });
 

@@ -97,6 +97,28 @@ describe("title screen", () => {
     world.mouseDown(0, 20);
     runUntil(world, () => world.vars.time === 0, 20);
   });
+
+  test("the quiet broadcast stops the music loop even when its current sound ends early", () => {
+    const world = newWorld();
+    startGame(world);
+    world.broadcast("shh");
+    world.step();
+    world.soundEvents.length = 0;
+    world.stopAllSounds();
+    run(world, 4);
+    expect(soundsPlayed(world)).toEqual(["stop"]);
+  });
+
+  test("a fresh start cancels a quiet script that was still queued", () => {
+    const world = newWorld();
+    world.broadcast("start");
+    world.broadcast("shh");
+    world.step();
+    world.soundEvents.length = 0;
+    world.stopAllSounds();
+    run(world, 4);
+    expect(soundsPlayed(world)).toEqual(["stop", "music"]);
+  });
 });
 
 describe("playing", () => {

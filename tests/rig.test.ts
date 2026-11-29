@@ -74,6 +74,24 @@ describe("a skin on the rig", () => {
     close(pose.hand, [-Math.SQRT1_2, 1 + Math.SQRT1_2, 0]);
   });
 
+  test("a completed blend ignores the old clock and zero-weight joints do not have to exist", () => {
+    const homer = new Rig(ARM, {
+      position: [0, 2, 0], normal: [0, 1, 0], color: [1, 1, 0],
+      joints: [1, 255, 255, 255], weights: [1, 0, 0, 0], indices: [0, 0, 0],
+    });
+    const pose = posed(homer, { move: "jump_idle_land", time: 1 }, { move: "loco_walk", time: NaN }, 1);
+    close(pose.hand, [-1, 1, 0]);
+    close(pose.handNormal, [-1, 0, 0]);
+  });
+
+  test("the resting elbow follows a root that is not at the origin", () => {
+    const bones = [
+      { name: "Root", parent: 0, matrix: [...fromTurn(STILL, [1, 2, 3])] },
+      { name: "Elbow", parent: 0, matrix: [...fromTurn(STILL, [0, 1, 0])] },
+    ];
+    expect(restingJoints({ bones, animations: {} })).toEqual({ Root: [1, 2, 3], Elbow: [1, 3, 3] });
+  });
+
   test("moves blend for a moment when the character changes what they're doing, or start over", () => {
     const moves = new Moves();
     moves.update("loco_idle_rest", 0.5);
@@ -134,6 +152,27 @@ describe("a skin on the rig", () => {
     const flipped = b.map((value) => -value) as typeof b;
     close(nlerp(a, b, 0.5), [Math.sqrt(1 / 3), Math.sqrt(1 / 3), 0, Math.sqrt(1 / 3)]);
     close(nlerp(a, flipped, 0.5), nlerp(a, b, 0.5));
+    close(nlerp(STILL, [0, 1, 0, 0], 0.5), [0, Math.SQRT1_2, 0, Math.SQRT1_2]);
+    const q = nlerp([Math.SQRT1_2, 0, 0, Math.SQRT1_2], [-0.96, 0, 0, 0.28], 0.5);
+    expect(q[0]).toBeGreaterThan(q[3]);
+    expect(q[0]).toBeGreaterThan(0);
+  });
+
+  test("halfway poses choose a stable rotation when two matrix diagonals tie", () => {
+    const cases = [
+      [[-Math.SQRT1_2, Math.SQRT1_2, 0, 0], [-1, 1, 0, 1]],
+      [[-Math.SQRT1_2, 0, Math.SQRT1_2, 0], [-1, 0, 1, 1]],
+      [[0, -Math.SQRT1_2, Math.SQRT1_2, 0], [0, -1, 1, 1]],
+      [[-0.6, 0, 0.8, 0], [-1, 0, 1, 1]],
+      [[-0.6, 0.8, 0, 0], [-1, 1, 0, 1]],
+    ] satisfies [[number, number, number, number], number[]][];
+    for (const [turn, signs] of cases) {
+      expect(nlerp(STILL, toQuat(fromTurn(turn, [0, 0, 0])), 0.5).map((value) => Math.sign(value) || 0)).toEqual(signs);
+    }
+    const turn = toQuat(fromTurn([-0.5, -0.5, -0.5, 0.5], [0, 0, 0]));
+    const halfway = nlerp([Math.SQRT1_2, -Math.SQRT1_2, 0, 0], turn, 0.5);
+    expect(halfway[2]).toBeGreaterThan(0);
+    expect(halfway[3]).toBeLessThan(0);
   });
 });
 
