@@ -568,6 +568,7 @@ export class Game {
   inside: SpriteShot[] = [];
   /** The jetpack hasn't been used to escape yet. */
   private canEscape = false;
+  // Stryker disable next-line ObjectLiteral: Escape stores the origin before either call to burst can read it.
   private escapeFrom = { x: 0, y: 0 };
   /** In the 3D world inside the monitor. */
   third: ThirdDimension | null = null;
@@ -576,6 +577,7 @@ export class Game {
   /** How fast time goes: slower in bullet time. */
   timeScale = 1;
   /** The virus went through a portal on this flight. */
+  // Stryker disable next-line BooleanLiteral: Starting the first round respawns the virus and resets this flag.
   private ported = false;
   /** The bonus round, while it's on. */
   breakout: Breakout | null = null;
@@ -589,9 +591,11 @@ export class Game {
   private dropTimer = DROP_FIRST;
   private nextDrop: "penguin" | "powerUp" | null = null;
   /** Power-ups still to come before any repeats, like a shuffled deck. */
+  // Stryker disable next-line ArrayDeclaration: Start clears the deck before any pickup can draw from it.
   private bag: PowerUpKind[] = [];
   private powerUpShown = 0;
   /** The flying virus came close to the player without a hit. */
+  // Stryker disable next-line BooleanLiteral: Start clears the near-miss state before any virus can fly.
   private closeCall = false;
   private dying = 0;
   private jumpCut = false;
@@ -949,8 +953,10 @@ export class Game {
     const p = this.third!.player;
     // Round his middle and his edges, so he doesn't stand halfway into a wall.
     const edge = THIRD_RADIUS * Math.SQRT1_2;
+    const reachHeight = p.y + THIRD_STEP;
     const blocked = (x: number, z: number) =>
-      [[0, 0], [edge, edge], [edge, -edge], [-edge, edge], [-edge, -edge]].some(([dx, dz]) => ground(x + dx!, z + dz!) > p.y + THIRD_STEP);
+      // Stryker disable next-line ArithmeticOperator: Reversing the signs of the symmetric offsets only changes sample order.
+      [[0, 0], [edge, edge], [edge, -edge], [-edge, edge], [-edge, -edge]].some(([dx, dz]) => ground(x + dx!, z + dz!) > reachHeight);
     if (blocked(x, z)) {
       if (!blocked(x, p.z)) z = p.z;
       else if (!blocked(p.x, z)) x = p.x;
@@ -963,9 +969,12 @@ export class Game {
       if (distance >= reach) continue;
       const [ux, uz] = distance > 0 ? [dx / distance, dz / distance] : [0, -1];
       // Pushed out, but not into a ramp's wall.
-      if (!blocked(shape.x + ux * reach, shape.z + uz * reach)) [x, z] = [shape.x + ux * reach, shape.z + uz * reach];
-      // Stryker disable next-line ArrayDeclaration: The fixed and generated props leave more than a player width of clearance around ramps.
-      else [x, z] = [p.x, p.z];
+      if (!blocked(shape.x + ux * reach, shape.z + uz * reach)) {
+        [x, z] = [shape.x + ux * reach, shape.z + uz * reach];
+      } else {
+        // Stryker disable next-line ArrayDeclaration: The fixed and generated props leave more than a player width of clearance around ramps.
+        [x, z] = [p.x, p.z];
+      }
     }
     // Balls roll out of the way, unless they're stuck against something, then they're in the way.
     for (const ball of this.third!.balls.values()) {

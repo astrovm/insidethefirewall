@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { CELL, cellCoins, spawnTraffic } from "../src/remaster/streets.ts";
 import { restingBall } from "../src/remaster/balls.ts";
 import { carPoint, parkedCar } from "../src/remaster/car.ts";
-import { cellBalls, cellShapes, DT, floorUnder, Game, GROUND_Y, noInput, PORTAL_X, RETRY_LOCK, RUN_ACCELERATION, SCREEN, THIRD_IN, THIRD_OUT, THIRD_TIME, WRECK_BURN, type Cheat, type Input } from "../src/remaster/game.ts";
+import { AIM_LOCK, cellBalls, cellShapes, DT, ESCAPE_BURST, ESCAPE_STUCK, flameCostumes, floorUnder, Game, GROUND_Y, noInput, PORTAL_X, powerUpCostumes, RETRY_LOCK, RUN_ACCELERATION, SCREEN, THIRD_IN, THIRD_OUT, THIRD_TIME, WRECK_BURN, type Cheat, type Input } from "../src/remaster/game.ts";
 import { seeded } from "./support.ts";
 
 function room(seed = 17): Game {
@@ -92,6 +92,18 @@ test("a hidden pickup leaves the previous-frame draw state and a restart opens a
   expect(game.canRetry).toBe(false);
   game.overTime = RETRY_LOCK - 1e-9;
   expect(game.canRetry).toBe(true);
+});
+
+test("the title keeps the actor poses, movement styles and crisp pickup art for the first round", () => {
+  const game = new Game();
+  expect(game.target).toEqual({ x: 0, y: 0 });
+  expect([game.pickup.x, game.gameOver.y, game.hl3.x]).toEqual([-124, -87, -116]);
+  const actors = [game.player, game.virus, game.monitor, game.pickup, game.gameOver, game.hl3, game.powerUp];
+  for (const sprite of actors) sprite.setDirection(-45);
+  expect(actors.map((sprite) => [sprite.flipX, sprite.rotation])).toEqual([
+    [-1, 0], [-1, 0], [1, 0], [-1, 0], [1, -3 * Math.PI / 4], [1, -3 * Math.PI / 4], [1, 0],
+  ]);
+  for (const costume of [...powerUpCostumes, ...flameCostumes]) expect(costume.smooth).toBe(false);
 });
 
 test("hit-stop holds the frame only when more than the time tolerance remains", () => {
@@ -1312,6 +1324,126 @@ test("either front or rear corner can hit the ramp wall, but not when the car cl
   }
 });
 
+test("a ramp wall only hits the corner whose axle and body are both low enough", () => {
+  for (const x of [59.8, 240.2]) {
+    for (const [axle, z, tip] of [["front", 1076, 0.3], ["rear", 1247.2, -0.3]] as const) {
+      for (const [rear, front, pitch, hits] of [
+        [0, 0, 0, true],
+        [0, 0, tip, axle === "front"],
+        [axle === "rear" ? 38 : 0, axle === "front" ? 38 : 0, 0, false],
+        [axle === "front" ? 38 : 0, axle === "rear" ? 38 : 0, 0, true],
+      ] as const) {
+        const { game, third } = world("drive");
+        const car = third.car;
+        Object.assign(car, { x, z, y: 0, heading: 0, pitch, wheelY: [rear, 0, front, 0] });
+        game["crashes"](car, true);
+        expect(car.x !== x || car.z !== z).toBe(hits);
+      }
+    }
+  }
+});
+
+test("virus contact stays inside terrain, scenery and the car and nudges a ball along its flight", () => {
+  const { game, third } = world("drive");
+  expect(game["virusHits"](570, -0.001, 135)).toBe(true);
+  expect(game["virusHits"](570, 0, 135)).toBe(false);
+  expect(game["virusHits"](-110, 69.999, 920)).toBe(true);
+  expect(game["virusHits"](-110, 70, 920)).toBe(false);
+  expect(game["virusHits"](-58.001, 45, 920)).toBe(true);
+  expect(game["virusHits"](-58, 45, 920)).toBe(false);
+
+  Object.assign(third.car, { x: 0, y: 90, z: 0, heading: 0, driving: false });
+  expect(game["virusHits"](35.199, 100, 0)).toBe(true);
+  expect(game["virusHits"](35.2, 100, 0)).toBe(false);
+  expect(game["virusHits"](0, 100, 63.999)).toBe(true);
+  expect(game["virusHits"](0, 100, 64)).toBe(false);
+  third.car.driving = true;
+  expect(game["virusHits"](0, 100, 0)).toBe(false);
+
+  const ball = restingBall("flight", 570, 135, 20, [230, 30, 20]);
+  third.balls.set(ball.id, ball);
+  Object.assign(third.virus, { dx: 0.6, dy: 0.8, dz: 0 });
+  expect(game["virusHits"](ball.x, ball.y + ball.r, ball.z)).toBe(true);
+  expect(numbers(ball.vx, ball.vy, ball.vz)).toEqual([57.6, 76.8, 0]);
+  expect(ball.asleep).toBe(false);
+});
+
+test("a parked car shoves along its length when the two directions are equally close", () => {
+  const { game, third } = world();
+  const car = parkedCar(0, 0);
+  car.heading = 0;
+  const shove = (z: number) => {
+    Object.assign(third.player, { x: 10, y: 0, z });
+    game["shove"](car);
+    return numbers(third.player.x, third.player.z);
+  };
+  const tie = (99.6 - (49.2 - 10)) - 21.6;
+  expect(shove(tie - 0.001)).toEqual([49.2, 38.799]);
+  expect(shove(tie)).toEqual([10, 78]);
+  expect(shove(tie + 0.001)).toEqual([10, 78]);
+});
+
+test("a walk against a ramp can slide on the free axis but cannot slide into a second wall", () => {
+  const { game, third } = world();
+  Object.assign(third.player, { x: 95, y: 0, z: 1030 });
+  game["walkTo"](100, 1045);
+  expect([third.player.x, third.player.z]).toEqual([100, 1030]);
+  Object.assign(third.player, { x: 100, y: 0, z: 1035 });
+  game["walkTo"](105, 1050);
+  expect([third.player.x, third.player.z]).toEqual([100, 1035]);
+});
+
+test("a round prop steers the walker along its diagonal, but not from its exact top", () => {
+  for (const [y, moved] of [[0, true], [70 - 1e-6, false], [70, false]] as const) {
+    const { game, third } = world();
+    Object.assign(third.player, { x: -80, y, z: 950 });
+    game["walkTo"](-95, 939);
+    const { x, z } = third.player;
+    if (moved) {
+      const distance = Math.hypot(15, 19);
+      expect(x).toBeCloseTo(-110 + (15 * 64.8) / distance, 9);
+      expect(z).toBeCloseTo(920 + (19 * 64.8) / distance, 9);
+    } else expect([x, z]).toEqual([-95, 939]);
+  }
+});
+
+test("traffic watches both a sedan and a walking player but ignores the player inside the sedan", () => {
+  for (const [driving, sedanZ, gas] of [[false, -300, false], [true, 135, false], [true, -300, true]] as const) {
+    const { game, third } = world();
+    const car = parkedCar(856, 0);
+    Object.assign(car, { speed: 170, vz: 170 });
+    const driver = { ...spawnTraffic(0, 600, seeded(1)), car, line: 800, along: "z" as const, way: 1 as const };
+    third.traffic = [driver];
+    Object.assign(third.car, { x: 856, z: sedanZ, driving });
+    Object.assign(third.player, { x: 856, z: 135 });
+    game["updateTraffic"]();
+    expect(car.gas).toBe(gas);
+  }
+});
+
+test("traffic impact wrecks a weak driver this update and expires effects at their exact limits", () => {
+  const { game, third } = world();
+  const sedan = parkedCar(-110, 811);
+  Object.assign(sedan, { vz: 800, speed: 800, hitPoints: 0.01 });
+  const hit = { ...spawnTraffic(0, 600, seeded(1)), car: sedan, loose: true };
+  const old = { ...spawnTraffic(0, 600, seeded(2)), car: parkedCar(800, 4000), loose: true };
+  third.traffic = [hit, old];
+  third.time = 0.6;
+  const expires = { x: 10, y: 20, z: 30, time: 0, power: 1 };
+  const stays = { ...expires, time: 1e-10 };
+  third.sparks = [{ ...expires }, { ...stays }];
+  third.splats = [{ ...expires }, { ...stays }];
+  game["updateTraffic"]();
+  expect(sedan.husk).toBe(true);
+  expect(hit.loose).toBe(true);
+  expect(third.blasts).toMatchObject([{ x: sedan.x, z: sedan.z, time: 0.6 }]);
+  expect(third.traffic).toHaveLength(5);
+  expect(third.traffic).toContain(hit);
+  expect(third.traffic).not.toContain(old);
+  expect(third.sparks).toEqual([stays]);
+  expect(third.splats).toEqual([stays]);
+});
+
 test("a burning sedan throws the player out on the first eligible frame and on the driver's side", () => {
   const { game, third } = world("drive");
   const car = third.car;
@@ -1384,6 +1516,48 @@ test("screen-changing cheats leave a running bonus round or escape intact and ca
   dying.cheat("heart");
   dying.cheat("god");
   expect([dying.phase, dying.health, dying.god, dying.cheated]).toEqual(["playing", 0, false, false]);
+});
+
+test("escape lets the player move after the last burst frame and frees the virus at the stuck limit", () => {
+  const burstEnd = ESCAPE_BURST + 1e-9;
+  for (const [time, costume] of [[burstEnd, "normal"], [burstEnd + 1e-10, "crouch"]] as const) {
+    const game = room();
+    game.cheat("escape");
+    game.escapeTime = time - DT;
+    tick(game, { down: true });
+    expect(game.player.currentCostume.name).toBe(costume);
+    expect(game.virus.visible).toBe(false);
+  }
+  const stuckEnd = ESCAPE_STUCK - 1e-9;
+  for (const [time, freed] of [[stuckEnd - 1e-10, false], [stuckEnd, true]] as const) {
+    const game = room();
+    game.cheat("escape");
+    game.escapeTime = time - DT;
+    tick(game);
+    expect(game.virus.visible).toBe(freed);
+    expect(game.escapeTime).toBe(freed ? Infinity : time);
+  }
+});
+
+test("the hit costume and virus aim change on their exact frames", () => {
+  for (const [end, costume] of [[0.3 - 1e-10, "hit"], [0.3, "crouch"]] as const) {
+    const game = room();
+    game.virus.visible = false;
+    game["hitTime"] = end - DT;
+    tick(game, { down: true });
+    expect(game.player.currentCostume.name).toBe(costume);
+  }
+
+  const lock = AIM_LOCK + 1e-9;
+  for (const [warning, x] of [[lock - 1e-10, -65], [lock, -65], [lock + 1e-10, 65]] as const) {
+    const game = room();
+    game.warning = warning;
+    game.target = { x: -65, y: GROUND_Y };
+    game.player.setXY(65, GROUND_Y);
+    tick(game);
+    expect(game.target).toEqual({ x, y: GROUND_Y });
+    expect(game.events.some((event) => event.type === "launch")).toBe(false);
+  }
 });
 
 test("power-up countdowns stay active outside the room without grabbing its pickup", () => {
