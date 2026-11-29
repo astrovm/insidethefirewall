@@ -252,7 +252,8 @@ export class Sprite implements SpriteState {
     const bottom = Math.floor(Math.max(a.bottom, b.bottom));
     const top = Math.ceil(Math.min(a.top, b.top));
     if (![left, right, bottom, top].every(Number.isSafeInteger)) return false;
-    if (left > right || bottom > top) return false;
+    const cols = right - left + 1, rows = top - bottom + 1;
+    if (cols < 1 || rows < 1) return false;
     for (const x of pixelRange(left, right)) {
       for (const y of pixelRange(bottom, top)) {
         if (this.isOpaqueAt(x, y) && other.isOpaqueAt(x, y)) return true;
