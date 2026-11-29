@@ -713,10 +713,10 @@ export class Game {
     if (input.jumpPressed) this.jumpBuffer = JUMP_BUFFER;
     if (this.dying > 0) {
       this.dying -= DT;
-      if (this.dying <= 1e-9) this.lose();
+      if (!countdownActive(this.dying)) this.lose();
       return;
     }
-    if (this.frozen > 1e-9) {
+    if (countdownActive(this.frozen)) {
       this.frozen -= DT;
       return;
     }
@@ -761,10 +761,7 @@ export class Game {
     const sideways = input.left !== input.right;
     const top = PLAYER_SPEED * (this.powers.shoes > 0 ? SHOES_SPEED : 1);
     const wanted = sideways ? (input.left ? -top : top) : 0;
-    // Speed up toward the held direction. Stopping and turning brake harder.
-    const braking = wanted === 0 || Math.sign(wanted) === -Math.sign(this.vx);
-    const change = (braking ? RUN_BRAKING : RUN_ACCELERATION) * DT;
-    this.vx = Math.abs(wanted - this.vx) <= change ? wanted : this.vx + Math.sign(wanted - this.vx) * change;
+    this.vx = runToward(this.vx, wanted);
     if (sideways) player.setDirection(input.left ? -90 : 90);
 
     const jetpack = this.powers.jetpack > 0;
@@ -774,7 +771,7 @@ export class Game {
       if (!this.onGround || wantedVy > 0) {
         this.onGround = false;
         const lift = FLY_ACCELERATION * DT;
-        this.vy = Math.abs(wantedVy - this.vy) <= lift ? wantedVy : this.vy + Math.sign(wantedVy - this.vy) * lift;
+        this.vy = approachSpeed(this.vy, wantedVy, lift);
       }
       this.jumpBuffer = 0;
       this.jumpCut = true;
@@ -788,11 +785,9 @@ export class Game {
       this.events.push({ type: "jump", x: player.x, y: player.y });
     }
     this.jumpBuffer = Math.max(0, this.jumpBuffer - DT);
-    if (!this.onGround) {
-      if (!input.jump && this.vy > 0 && !this.jumpCut) {
-        this.vy *= JUMP_CUT;
-        this.jumpCut = true;
-      }
+    if (!this.onGround && !input.jump && this.vy > 0 && !this.jumpCut) {
+      this.vy *= JUMP_CUT;
+      this.jumpCut = true;
     }
     // Average the speed over the step, so the jump reaches its full height.
     const vy = this.vy;
@@ -924,12 +919,8 @@ export class Game {
     if (input.kickPressed && p.kick >= KICK_TIME) this.kick();
     p.kick += DT;
     const length = Math.hypot(across, ahead) || 1;
-    const approach = (value: number, wanted: number) => {
-      const change = (wanted === 0 || Math.sign(wanted) === -Math.sign(value) ? RUN_BRAKING : RUN_ACCELERATION) * DT;
-      return Math.abs(wanted - value) <= change ? wanted : value + Math.sign(wanted - value) * change;
-    };
-    p.vx = approach(p.vx, (across / length) * THIRD_SPEED);
-    p.vz = approach(p.vz, (ahead / length) * THIRD_SPEED);
+    p.vx = runToward(p.vx, (across / length) * THIRD_SPEED);
+    p.vz = runToward(p.vz, (ahead / length) * THIRD_SPEED);
     const stepped = p.step;
     this.walkTo(p.x + p.vx * DT, p.z + p.vz * DT);
     // A footstep every half stride, on the floor.
@@ -1267,7 +1258,7 @@ export class Game {
       };
       if (v.warning > AIM_LOCK + 1e-9) aim();
       v.warning -= DT;
-      if (v.warning > 1e-9) return;
+      if (countdownActive(v.warning)) return;
       v.warning = 0;
       this.events.push({ type: "launch", x: v.x, y: v.y });
     }
@@ -1437,7 +1428,7 @@ export class Game {
     if (this.warning > 0) {
       if (this.warning > AIM_LOCK + 1e-9) this.target = { x: this.player.x, y: this.player.y };
       this.warning -= DT;
-      if (this.warning > 1e-9) return;
+      if (countdownActive(this.warning)) return;
       this.warning = 0;
       virus.pointTowards(this.target.x, this.target.y);
       this.events.push({ type: "launch", x: virus.x, y: virus.y });
@@ -1504,7 +1495,7 @@ export class Game {
     for (const kind of POWER_UPS) {
       const before = this.powers[kind];
       const left = before - DT;
-      this.powers[kind] = Math.sign(left - 1e-9) === 1 ? left : 0;
+      this.powers[kind] = countdownActive(left) ? left : 0;
       const tick = TICKS.find((mark) => before > mark + 1e-9 && left <= mark + 1e-9);
       if (tick !== undefined) this.events.push({ type: "ending", kind, left: tick });
     }
@@ -1524,7 +1515,7 @@ export class Game {
   /** The penguin and power-ups take turns at random, on one timer. */
   private updateDrops(): void {
     this.dropTimer -= DT;
-    if (Math.sign(this.dropTimer - 1e-9) === 1) return;
+    if (countdownActive(this.dropTimer)) return;
     const [low, high] = DROP_EVERY;
     this.dropTimer = low + this.random() * (high - low);
     const penguin = this.nextDrop ? this.nextDrop === "penguin" : this.health < MAX_HEALTH && this.random() < PENGUIN_CHANCE;
@@ -1771,7 +1762,7 @@ export class Game {
 
   private updateOver(): void {
     this.gladosLeft -= DT;
-    if (!(this.gladosLeft > 1e-9)) {
+    if (!countdownActive(this.gladosLeft)) {
       this.events.push({ type: "sound", sound: "glados" });
       this.gladosLeft = GLADOS_AFTER + sounds.glados;
     }
@@ -1803,6 +1794,25 @@ export class Game {
 
 function noPowers(): Record<PowerUpKind, number> {
   return Object.fromEntries(POWER_UPS.map((kind) => [kind, 0])) as Record<PowerUpKind, number>;
+}
+
+/** Treats a negligible remainder from repeated frame steps as zero. */
+function countdownActive(timeLeft: number): boolean {
+  return timeLeft > 1e-9;
+}
+
+/** Moves by at most one frame's speed change and stops exactly at the target. */
+function approachSpeed(speed: number, target: number, maxChange: number): number {
+  const delta = target - speed;
+  const distance = Math.abs(delta);
+  const change = Math.min(distance, maxChange);
+  return change === distance ? target : speed + Math.sign(delta) * change;
+}
+
+/** Speed up toward the held direction. Stopping and turning brake harder. */
+function runToward(speed: number, target: number): number {
+  const braking = target === 0 || Math.sign(target) === -Math.sign(speed);
+  return approachSpeed(speed, target, (braking ? RUN_BRAKING : RUN_ACCELERATION) * DT);
 }
 
 /** Brick `i`'s left and right sides. */

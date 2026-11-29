@@ -1624,6 +1624,14 @@ test("a round prop steers the walker along its diagonal, but not from its exact 
   }
 });
 
+test("the walker at the exact reach of a generated prop does not move a fraction of a pixel", () => {
+  const { game, third } = world();
+  const x = 22.074521837233764, z = 4173.309587129392;
+  Object.assign(third.player, { x, z, step: 0 });
+  game["walkTo"](x, z);
+  expect([third.player.x, third.player.z, third.player.step]).toEqual([x, z, 0]);
+});
+
 test("traffic watches both a sedan and a walking player but ignores the player inside the sedan", () => {
   for (const [driving, sedanZ, gas] of [[false, -300, false], [true, 135, false], [true, -300, true]] as const) {
     const { game, third } = world();
