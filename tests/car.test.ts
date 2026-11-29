@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { carCorners, carDamage, CENTER_AHEAD, crashCars, crashDamage, crashIntoBox, crashIntoRound, damageCar, driveCar, HALF_LENGTH, HALF_WIDTH, parkedCar, type Car, type CarControls, type Ground } from "../src/remaster/car.ts";
+import { carCorners, carDamage, carPoint, CENTER_AHEAD, crashCars, crashDamage, crashIntoBox, crashIntoRound, damageCar, driveCar, HALF_LENGTH, HALF_WIDTH, parkedCar, type Car, type CarControls, type Ground } from "../src/remaster/car.ts";
 
 const DT = 1 / 120;
 const idle: CarControls = { gas: false, brake: false, handbrake: false, steer: 0 };
@@ -177,6 +177,30 @@ test("a spin over the first cylinder rebounds at the separated face without dama
   expect(crash.impulse).toBeCloseTo(5859.375, 8);
   expect(crashDamage(crash.impulse)).toBe(0);
   expect([car.vx, car.vz, car.spin]).toEqual([-25, 88, 2.5]);
+});
+
+test("an exterior round prop at the exact side radius has no contact", () => {
+  const parked = parkedCar(0, 0);
+  expect(crashIntoRound(parked, HALF_WIDTH + 16, 0, 16)).toBeNull();
+  const car = { ...parkedCar(0, 0), vx: 100, spin: 0.6 };
+  const contact = crashIntoRound(car, 40, 7, 12);
+  expect(contact?.x).toBe(HALF_WIDTH);
+  expect(contact?.z).toBeCloseTo(7, 9);
+  expect(contact?.impulse).toBeGreaterThan(0);
+});
+
+test("a round prop starts inside a turned sedan and clears the nearest side or end", () => {
+  const heading = 0.65;
+  const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
+  for (const [across, along, nx, nz] of [
+    [10, 10, -cos, sin], [1, -(HALF_LENGTH + CENTER_AHEAD) + 6, sin, cos],
+  ] as const) {
+    const car = parkedCar(10, 20, heading);
+    const [x, z] = carPoint(car, across, along);
+    const contact = crashIntoRound(car, x, z, 11);
+    expect(contact?.x).toBeCloseTo(x + 11 * nx, 9);
+    expect(contact?.z).toBeCloseTo(z + 11 * nz, 9);
+  }
 });
 
 test("a small barrier inside the sedan needs one push to clear its whole width", () => {

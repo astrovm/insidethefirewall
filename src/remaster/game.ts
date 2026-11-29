@@ -1178,7 +1178,7 @@ export class Game {
     for (const [i, a] of third.traffic.entries()) {
       for (const b of third.traffic.slice(i + 1)) {
         const crash = crashCars(a.car, b.car);
-        if (crash && crash.impulse > 3000) for (const t of [a, b]) if (hitTraffic(t, crash.impulse)) t.car.wrecked = 0;
+        if (crash) for (const t of [a, b]) if (hitTraffic(t, crash.impulse)) t.car.wrecked = 0;
       }
     }
     third.traffic = third.traffic.filter((t) => !trafficGone(t, p.x, p.z));

@@ -944,6 +944,58 @@ test("a player above a parked car is not shoved sideways", () => {
   expect([third.player.x, third.player.z]).toEqual([441, 425]);
 });
 
+test("a player above a parked car or under it is shoved only while the bodies overlap in height", () => {
+  for (const [playerY, carY, pushed] of [
+    [44.79, 0, true], [44.8, 0, false], [44.81, 0, false],
+    [0, 57.59, true], [0, 57.6, false], [0, 57.61, false],
+  ] as const) {
+    const { game, third } = world();
+    Object.assign(third.car, { x: 430, y: carY, z: 430, heading: 0.41 });
+    Object.assign(third.player, { x: 441, y: playerY, z: 425, vy: 512 * DT });
+    tick(game);
+    expect(third.player.x !== 441 || third.player.z !== 425).toBe(pushed);
+  }
+});
+
+test("three cars pile up in road order without hitting a pair twice", () => {
+  const { game, third } = world();
+  const cars = [
+    { ...parkedCar(800, 300), vz: 655, hitPoints: 2 },
+    { ...parkedCar(800, 466), vz: 180, hitPoints: 2 },
+    { ...parkedCar(800, 632), vz: -480, hitPoints: 2 },
+  ];
+  third.traffic = cars.map((car, i) => ({ ...spawnTraffic(0, 600, seeded(i + 4)), car, loose: true }));
+  tick(game);
+  expect(cars.map((car) => numbers(car.x, car.z, car.vx, car.vz, car.spin, car.hitPoints))).toMatchInlineSnapshot(`
+    [
+      [
+        800,
+        300.8734948,
+        0,
+        357.4641105,
+        0,
+        1.8608861,
+      ],
+      [
+        800,
+        464.4394759,
+        0,
+        -121.0252409,
+        0,
+        1.5809487,
+      ],
+      [
+        800,
+        635.6394759,
+        0,
+        117.8547097,
+        0,
+        1.7200626,
+      ],
+    ]
+  `);
+});
+
 test("a virus can pass through the portal once, only at a side and inside both endpoints", () => {
   for (const [x, y, power, crosses] of [[238, -155, 5, false], [238, -154, 0, false], [238, -45, 5, false], [203, -100, 5, false], [204, -100, 5, true]] as const) {
     const game = room();
