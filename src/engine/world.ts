@@ -41,6 +41,7 @@ const elapsedMs = (ticks: number) => (ticks * 1000) / FPS;
 export class World {
   readonly scheduler = new Scheduler();
   readonly sprites = new Map<string, SpriteDef>();
+  // Stryker disable next-line ArrayDeclaration: Reset installs the drawn layers before the first frame.
   layers: string[] = [];
   vars: Record<string, number> = {};
   monitors: Record<string, boolean> = {};

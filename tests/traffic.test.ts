@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { parkedCar } from "../src/remaster/car.ts";
-import { CELL, cellCoins, cellRamp, driveTraffic, grabs, hitTraffic, rampHeight, rampWall, spawnTraffic, trafficGone, type Ramp, type Traffic } from "../src/remaster/streets.ts";
+import { CELL, cellCoins, cellRamp, driveTraffic, grabs, hitTraffic, rampHeight, rampWall, roadX, spawnTraffic, trafficGone, type Ramp, type Traffic } from "../src/remaster/streets.ts";
 import { seeded } from "./support.ts";
 
 const DT = 1 / 120;
@@ -45,6 +45,16 @@ test("ramp walls begin at bumper height, only within the actual ramp bounds", ()
   expect(rampWall(straight, 0, 60, 9.61)).toBeNull();
   expect(rampWall(ramp, ...point(-13, 101), 5)).toMatchObject({ halfWidth: 48, halfLength: 60, heading: Math.PI / 6 });
   expect(numbers(rampWall(ramp, ...point(-13, 101), 5)?.x ?? NaN, rampWall(ramp, ...point(-13, 101), 5)?.z ?? NaN)).toEqual([49, 64.9615242]);
+});
+
+test("the ramp and coin lane include the exact midpoint of their random range", () => {
+  // These coordinates produce the midpoint with the production cell hash.
+  expect(cellRamp(36415, 20118)).not.toBeNull();
+  expect(cellCoins(-6558, -36253)[0]?.x).toBe(roadX(-6558) + 56);
+  expect(cellRamp(36415, 0)?.x).not.toBe(150);
+  expect(cellRamp(0, 1)?.z).not.toBe(1000);
+  const ramp = { x: 0, z: 0, heading: 0, width: 10, length: 20, height: 8 };
+  expect(Object.is(rampHeight(ramp, -0, -0), -0)).toBe(true);
 });
 
 test("coin pickup uses the cut corners of its range, with more reach in a sedan", () => {
@@ -151,6 +161,12 @@ test("cars spawn in either lane on either road, facing and moving along their la
   `);
 });
 
+test("all six traffic paints keep their visible RGB colors", () => {
+  expect(Array.from({ length: 6 }, (_, i) => spawnTraffic(0, 600, () => (i + 0.5) / 6).paint)).toEqual([
+    [80, 140, 255], [90, 220, 120], [255, 220, 90], [240, 240, 240], [255, 140, 60], [170, 110, 255],
+  ]);
+});
+
 function onRoad(along: "x" | "z", way: -1 | 1, position: number, speed = 430, steer = 0): Traffic {
   const traffic = spawnTraffic(0, 600, seeded(7));
   const heading = along === "x" ? way * Math.PI / 2 : way > 0 ? 0 : Math.PI;
@@ -159,6 +175,63 @@ function onRoad(along: "x" | "z", way: -1 | 1, position: number, speed = 430, st
   Object.assign(car, { speed, steer, vx: Math.sin(heading) * speed, vz: Math.cos(heading) * speed, hitPoints: 2, driving: true });
   return { ...traffic, along, way, line, turn: null, car, loose: false };
 }
+
+test("a driver chooses the next intersection on its own road and turns only after reaching the lane marker", () => {
+  for (const [axis, way, position, next] of [
+    ["x", 1, 1100, 2400], ["z", 1, 1100, 1400], ["x", -1, 1100, 800], ["z", -1, 1100, -200],
+    ["x", 1, 800.0008, 2400], ["x", -1, 799.9992, -800],
+  ] as const) {
+    const driver = onRoad(axis, way, position);
+    driveTraffic(driver, [], DT, () => 0.1);
+    expect(driver.turn?.at).toBe(next);
+  }
+  for (const position of [1176, 1176.01, 1400, 1400.01]) {
+    const driver = onRoad("z", 1, position);
+    const turning = position < 1400;
+    driver.turn = { at: 1400, line: turning ? 1400 : 800, way: 1, along: turning ? "x" : "z" };
+    driveTraffic(driver, [], DT, () => 0.1);
+    expect(driver.turn === null).toBe(position === 1176.01 || position === 1400.01);
+  }
+});
+
+test("traffic adjusts its aim with speed and checks obstacles in the direction the sedan faces", () => {
+  const aim = [100, 400].map((speed) => {
+    const driver = onRoad("z", 1, 470, speed);
+    driver.car.x += 12;
+    driveTraffic(driver, [], DT, () => 0.1);
+    return numbers(driver.car.steer, driver.car.heading, driver.car.speed);
+  });
+  expect(aim).toMatchInlineSnapshot(`
+    [
+      [
+        -0.0282187,
+        -0.0000163,
+        102.3789088,
+      ],
+      [
+        -0.037037,
+        -0.0000343,
+        402.062511,
+      ],
+    ]
+  `);
+  const straight = onRoad("z", 1, 470, 50 / 3.6 * 32 - 10);
+  driveTraffic(straight, [], DT, () => 0.1);
+  expect(straight.car.gas).toBe(false);
+  const justTurned = onRoad("z", 1, 470, 300);
+  justTurned.car.heading = -0.25;
+  driveTraffic(justTurned, [], DT, () => 0.1);
+  expect(justTurned.car.gas).toBe(true);
+
+  for (const side of [-46, 20]) {
+    const driver = onRoad("z", 1, 470, 220);
+    driver.car.heading = Math.PI / 6;
+    const [sin, cos] = [Math.sin(driver.car.heading), Math.cos(driver.car.heading)];
+    const leader = parkedCar(driver.car.x + 178 * sin + side * cos, driver.car.z + 178 * cos - side * sin);
+    driveTraffic(driver, [driver.car, leader], DT, () => 0.1);
+    expect(driver.car.speed).toBeLessThan(215);
+  }
+});
 
 test("turning cars choose the next crossing and steer onto the new lane", () => {
   const observations: unknown[] = [];

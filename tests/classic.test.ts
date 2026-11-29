@@ -33,6 +33,7 @@ describe("title screen", () => {
   test("the crouch costume uses sharp pixels while the title and HL3 bitmaps stay smooth", () => {
     const world = newWorld();
     expect(world.project.stage.name).toBe("stage");
+    expect(world.project.stage.smooth).toBe(true);
     expect(world.sprite("player").costumes.find((costume) => costume.name === "crouch")?.smooth).toBe(false);
     expect([world.sprite("title").currentCostume.name, world.sprite("title").currentCostume.smooth]).toEqual(["title", true]);
     expect([world.sprite("hl3").currentCostume.name, world.sprite("hl3").currentCostume.smooth]).toEqual(["hl3", true]);
@@ -497,6 +498,20 @@ describe("game over details", () => {
       world.step();
     }
     expect(world.vars.health).toBe(0);
+  });
+
+  test("the lost screen centers the monitor and stops its clock, even after a later GLaDOS line", () => {
+    const world = newWorld();
+    const monitor = world.sprite("monitor");
+    monitor.setXY(50, 100);
+    monitor.setDirection(25);
+    gameOver(world);
+    expect([monitor.x, monitor.y, monitor.direction]).toEqual([0, 110, 90]);
+    const last = world.vars.time;
+    world.soundEvents.length = 0;
+    run(world, 210);
+    expect(world.vars.time).toBe(last);
+    expect(soundsPlayed(world)).toEqual(["glados"]);
   });
 
   test("the penguin sits next to the player, facing right", () => {

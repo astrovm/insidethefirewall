@@ -1604,7 +1604,8 @@ export class Game {
     const scale = speed / Math.hypot(ball.vx, ball.vy);
     [ball.vx, ball.vy] = [ball.vx * scale, ball.vy * scale];
     const steps = Math.ceil((speed * DT) / 4);
-    for (let i = 0; i < steps; i++) {
+    if (!Number.isSafeInteger(steps)) return false;
+    for (const _ of Array(Math.max(0, steps)).keys()) {
       const [lastX, lastY] = [ball.x, ball.y];
       ball.x += (ball.vx * DT) / steps;
       ball.y += (ball.vy * DT) / steps;

@@ -416,6 +416,17 @@ describe("pixel masks", () => {
     return rgba;
   };
 
+  test("antialias pixels outside measured costume bounds do not extend touching", () => {
+    for (const pixel of [[0, 1], [3, 1], [1, 0], [1, 3]] as [number, number][]) {
+      const costume = box({ width: 4, height: 4, centerX: 0, centerY: 0, opaque: { left: 1, top: 1, right: 2, bottom: 2 } });
+      applyMask(costume, rgbaWith(4, 4, [pixel]), 4, 4, 1);
+      const sprite = dot(costume);
+      const probe = dot(box({ width: 4, height: 4, centerX: 0, centerY: 0 }));
+      expect(sprite.isOpaqueAt(pixel[0], -pixel[1])).toBe(true);
+      expect(sprite.isTouching(probe)).toBe(false);
+    }
+  });
+
   test("a mask records its pixels and the opaque area in costume units", () => {
     const costume = box({ x: 1, y: 2, width: 3, height: 2 });
     applyMask(costume, rgbaWith(6, 4, [[0, 1], [4, 2], [2, 3]]), 6, 4, 2);

@@ -211,7 +211,7 @@ function laneAt(road: { along: "x" | "z"; line: number; way: 1 | -1 }, distance:
   return road.along === "z" ? [road.line + road.way * LANE, distance] : [distance, road.line - road.way * LANE];
 }
 
-const headingOf = (road: { along: "x" | "z"; way: 1 | -1 }) => (road.along === "z" ? (road.way > 0 ? 0 : Math.PI) : road.way > 0 ? Math.PI / 2 : -Math.PI / 2);
+const headingOf = (road: { along: "x" | "z"; way: 1 | -1 }) => (road.along === "z" ? (road.way === 1 ? 0 : Math.PI) : road.way === 1 ? Math.PI / 2 : -Math.PI / 2);
 
 /** A new car somewhere on the roads around `x`, `z`, out of sight. */
 export function spawnTraffic(x: number, z: number, random: () => number): Traffic {
@@ -239,7 +239,7 @@ function nextCrossing(traffic: Traffic): number {
   const offset = traffic.along === "z" ? FIRST_CELL_Z : 0;
   // Roads across this one are at offset + (k + 0.5) * CELL.
   const k = (position - offset) / CELL - 0.5;
-  const next = traffic.way > 0 ? Math.floor(k + 1e-6) + 1 : Math.ceil(k - 1e-6) - 1;
+  const next = traffic.way === 1 ? Math.floor(k) + 1 : Math.ceil(k) - 1;
   // Not one so close it can't turn in time.
   const at = roads(next);
   return Math.abs(at - position) < LANE * 3 ? roads(next + traffic.way) : at;
@@ -267,13 +267,16 @@ export function driveTraffic(traffic: Traffic, others: readonly Car[], dt: numbe
     traffic.turn = { at, along, line: along === traffic.along ? traffic.line : at, way };
   }
   const turn = traffic.turn;
-  const toCrossing = (turn.at - position) * traffic.way;
+  const forward = (distance: number) => traffic.way === 1 ? distance : -distance;
+  const toCrossing = forward(turn.at - position);
   const turning = turn.along !== traffic.along;
   // Onto the new road once it's nearly at its lane, a little early so it swings round.
   const [lx, lz] = laneAt(turn, 0);
-  const toLane = ((traffic.along === "z" ? lz : lx) - position) * traffic.way;
-  if (turning ? toLane < 3 * LANE : toCrossing < 0) {
-    if (turning) Object.assign(traffic, { along: turn.along, line: turn.line, way: turn.way });
+  const toLane = forward((traffic.along === "z" ? lz : lx) - position);
+  if (turning && toLane < 3 * LANE) {
+    Object.assign(traffic, { along: turn.along, line: turn.line, way: turn.way });
+    traffic.turn = null;
+  } else if (!turning && toCrossing < 0) {
     traffic.turn = null;
   }
   // Aim at a point down the lane, further the faster it goes.
@@ -287,7 +290,6 @@ export function driveTraffic(traffic: Traffic, others: readonly Car[], dt: numbe
   let target = (turning && toCrossing < CELL * 0.25) || Math.abs(off) > 0.25 ? TURNING : CRUISE;
   const [sin, cos] = [Math.sin(car.heading), Math.cos(car.heading)];
   for (const other of others) {
-    if (other === car) continue;
     const [dx, dz] = [other.x - car.x, other.z - car.z];
     const front = dx * sin + dz * cos;
     const side = Math.abs(dx * cos - dz * sin);

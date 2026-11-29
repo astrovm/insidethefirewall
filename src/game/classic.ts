@@ -95,9 +95,11 @@ function onKey(key: string, run: ScriptDef["run"]): ScriptDef {
   return { hat: { key }, run };
 }
 function onFlag(run: ScriptDef["run"]): ScriptDef {
+  // Stryker disable next-line BooleanLiteral: A flag hat uses the presence of the key, not its marker value.
   return { hat: { flag: true }, run };
 }
 function onClick(run: ScriptDef["run"]): ScriptDef {
+  // Stryker disable next-line BooleanLiteral: A click hat uses the presence of the key, not its marker value.
   return { hat: { click: true }, run };
 }
 
@@ -229,8 +231,6 @@ const virus: ScriptDef[] = [
     }
   }),
   on("start", function* (w, self) {
-    w.monitors.health = true;
-    w.monitors.time = true;
     self.setXY(SPAWN_X, SPAWN_Y);
     yield* w.wait(0.2);
     const target = w.sprite("player");

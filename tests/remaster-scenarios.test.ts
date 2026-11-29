@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { CELL, cellCoins, spawnTraffic } from "../src/remaster/streets.ts";
 import { restingBall } from "../src/remaster/balls.ts";
 import { parkedCar } from "../src/remaster/car.ts";
-import { cellBalls, cellShapes, DT, Game, noInput, PORTAL_X, RUN_ACCELERATION, THIRD_IN, type Cheat, type Input } from "../src/remaster/game.ts";
+import { cellBalls, cellShapes, DT, Game, noInput, PORTAL_X, RUN_ACCELERATION, SCREEN, THIRD_IN, WRECK_BURN, type Cheat, type Input } from "../src/remaster/game.ts";
 import { seeded } from "./support.ts";
 
 function room(seed = 17): Game {
@@ -890,6 +890,87 @@ test("a virus can pass through the portal once, only at a side and inside both e
     expect(game.events.some((event) => event.type === "portal")).toBe(false);
     expect(game.warning).toBeGreaterThan(0);
   }
+});
+
+test("a jetpack dives into the real screen only when its costume reaches the screen", () => {
+  for (const [side, gap, dives] of [
+    ["left", -0.01, true], ["left", 0.01, false],
+    ["right", -0.01, true], ["right", 0.01, false],
+    ["below", -0.01, true], ["below", 0.01, false],
+  ] as const) {
+    const game = room();
+    game.cheat("jetpack");
+    game.onGround = false;
+    game.virus.visible = false;
+    game.player.setCostume("jump");
+    game.player.x = game.player.y = 0;
+    const { left, right, top } = game.player.bounds();
+    game.player.x = side === "left" ? -51 - right - gap : side === "right" ? 51 - left + gap : 0;
+    game.player.y = side === "below" ? SCREEN.top - SCREEN.height - top - gap : 100;
+    game.events.length = 0;
+    tick(game);
+    expect(game.events.some((event) => event.type === "dive")).toBe(dives);
+    expect(game.third !== null).toBe(dives);
+  }
+});
+
+test("3D kicks hit at either end of the contact window and send the virus along the foot's heading", () => {
+  for (const [time, gap, freeze, hits] of [
+    [0.099, 0, false, false], [0.1, 0, false, true],
+    [0.45, 0, false, true], [0.451, 0, false, false],
+    [0.2, 12, false, true], [0.2, 41.59, false, true], [0.2, 41.61, false, false],
+    [0.2, 0, true, true],
+  ] as const) {
+    const { game, third } = world();
+    const p = third.player;
+    p.y = 70;
+    p.vy = 512 * DT;
+    p.facing = 0.73;
+    p.kick = time - DT;
+    const [sin, cos] = [Math.sin(p.facing), Math.cos(p.facing)];
+    Object.assign(third.virus, { x: p.x + (19.2 + gap) * sin, y: 95.6, z: p.z + (19.2 + gap) * cos });
+    if (freeze) game.powers.freeze = 5;
+    tick(game);
+    expect(game.events.some((event) => event.type === (freeze ? "shatter" : "smash"))).toBe(hits);
+    if (hits && !freeze) {
+      expect(numbers(third.virus.dx, third.virus.dy, third.virus.dz)).toEqual([0.6294305, 0.3303504, 0.7033391]);
+    }
+  }
+});
+
+test("the driver can hit the tall ramp wall, nudge a prop, or wreck a smoking traffic car", () => {
+  const ramp = world("drive");
+  Object.assign(ramp.third.car, { x: 150, z: 1226, heading: Math.PI, vz: -800 });
+  tick(ramp.game);
+  expect(ramp.third.car.vz).toBeGreaterThan(-300);
+  expect(ramp.game.events.some((event) => event.type === "crash")).toBe(true);
+
+  const nudge = world("drive");
+  Object.assign(nudge.third.car, { x: -110, z: 811, heading: 0, vz: 100 });
+  tick(nudge.game);
+  expect(nudge.game.events).toContainEqual({ type: "crash", power: 0 });
+  expect(nudge.third.sparks).toEqual([]);
+
+  const traffic = world("drive");
+  Object.assign(traffic.third.car, { x: 570, z: 200, heading: 0, vz: 800 });
+  const target = spawnTraffic(0, 600, seeded(2));
+  Object.assign(target, { car: { ...parkedCar(570, 350), hitPoints: 0.01 }, loose: true });
+  traffic.third.traffic = [target];
+  tick(traffic.game);
+  expect(target.car.wrecked).toBe(0);
+  expect(traffic.third.car.hitPoints).toBeLessThan(3);
+});
+
+test("a burning sedan throws the player out on the first eligible frame and on the driver's side", () => {
+  const { game, third } = world("drive");
+  const car = third.car;
+  Object.assign(car, { wrecked: WRECK_BURN - DT, heading: 0.65 });
+  tick(game);
+  expect(car.driving).toBe(false);
+  expect(car.husk).toBe(true);
+  expect(car.wrecked).toBe(-1);
+  expect(numbers(third.player.x - car.x, third.player.y, third.player.z - car.z)).toEqual([-59.8655017, 0, 45.5100177]);
+  expect(game.events).toContainEqual({ type: "explode" });
 });
 
 test("a walker must be moving into a powered portal, and can enter at its top", () => {
