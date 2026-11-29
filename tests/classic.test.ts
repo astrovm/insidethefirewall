@@ -461,6 +461,17 @@ describe("controls", () => {
     expect(player.currentCostume.name).toBe("crouch");
   });
 
+  test("walking left without crouching reaches the standing costume's fence", () => {
+    const world = newWorld();
+    startGame(world);
+    const player = world.sprite("player");
+    player.setXY(-240, -100);
+    world.keyDown("a");
+    world.step();
+    expect(player.x).toBe(-249);
+    expect(player.currentCostume.name).toBe("walk1");
+  });
+
   test("Space during a game jumps, it doesn't restart the game", () => {
     const world = newWorld();
     startGame(world);
