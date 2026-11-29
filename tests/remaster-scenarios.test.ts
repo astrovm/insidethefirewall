@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { CELL, cellCoins, spawnTraffic } from "../src/remaster/streets.ts";
 import { restingBall } from "../src/remaster/balls.ts";
 import { carPoint, parkedCar } from "../src/remaster/car.ts";
-import { AIM_LOCK, CEILING_Y, cellBalls, cellShapes, DT, ESCAPE_BURST, ESCAPE_STUCK, flameCostumes, floorUnder, FLY_SPEED, Game, GRAVITY, GROUND_Y, KICK_TIME, noInput, PLAYER_SPEED, PORTAL_X, powerUpCostumes, RETRY_LOCK, RUN_ACCELERATION, SCREEN, SCREEN_ROOM, THIRD_IN, THIRD_OUT, THIRD_TIME, wrapAround, WRECK_BURN, type Cheat, type Input } from "../src/remaster/game.ts";
+import { AIM_LOCK, CEILING_Y, cellBalls, cellShapes, DT, ESCAPE_BURST, ESCAPE_STUCK, flameCostumes, floorUnder, FLY_SPEED, Game, GRAVITY, GROUND_Y, KICK_TIME, noInput, PICKUP_SHOWN, PLAYER_SPEED, PORTAL_X, powerUpCostumes, RETRY_LOCK, RUN_ACCELERATION, SCREEN, SCREEN_ROOM, THIRD_IN, THIRD_OUT, THIRD_TIME, wrapAround, WRECK_BURN, type Cheat, type Input } from "../src/remaster/game.ts";
 import { seeded } from "./support.ts";
 
 function room(seed = 17): Game {
@@ -98,6 +98,18 @@ test("a hidden pickup leaves the previous-frame draw state and a restart opens a
   expect(game.canRetry).toBe(false);
   game.overTime = RETRY_LOCK - 1e-9;
   expect(game.canRetry).toBe(true);
+});
+
+test("the hidden penguin does not start blinking before its first game-over frame", () => {
+  const game = room();
+  game.virus.visible = false;
+  for (let i = 0; i < 180; i++) tick(game);
+  expect(game.pickup.visible).toBe(false);
+  game.health = 0;
+  for (let i = 0; i < 120 && game.phase === "playing"; i++) tick(game);
+  expect(game.phase).toBe("over");
+  expect(game.pickup.visible).toBe(true);
+  expect(game.pickupLeft).toBe(PICKUP_SHOWN);
 });
 
 test("the title keeps the actor poses, movement styles and crisp pickup art for the first round", () => {
@@ -1804,6 +1816,18 @@ test("the screen does not catch a player after their jetpack expires", () => {
   game.player.setXY(0, 110);
   game.onGround = false;
   expect(game["touchesScreen"]()).toBe(true);
+  tick(game);
+  expect(game.third).toBeNull();
+});
+
+test("the screen only draws in a player who is flying, even with a fresh jetpack", () => {
+  const game = room();
+  game.cheat("escape");
+  for (let i = 0; i < 2 / DT; i++) tick(game);
+  expect(game.escapeTime).toBe(Infinity);
+  expect(game.onGround).toBe(true);
+  expect(game["touchesScreen"]()).toBe(true);
+  game.cheat("jetpack");
   tick(game);
   expect(game.third).toBeNull();
 });
