@@ -52,6 +52,24 @@ test("the ball bounces off both sides and the ceiling, staying inside the room",
   Object.assign(round.ball, { x: 0, y: 170, vx: 0, vy: 240, stuck: false });
   tick();
   expect([round.ball.y, round.ball.vy]).toEqual([171, -240]);
+
+  for (const edge of ["left", "right", "ceiling"] as const) {
+    const { round, tick } = bonus();
+    round.bricks.fill(false);
+    const sign = edge === "left" ? -1 : 1;
+    const upward = edge === "ceiling";
+    Object.assign(round.ball, {
+      x: upward ? 0 : sign * 229, y: upward ? 169 : 20,
+      vx: upward ? 0 : sign * 240, vy: upward ? 240 : 0, stuck: false,
+    });
+    const position = upward ? "y" : "x";
+    const speed = upward ? "vy" : "vx";
+    tick();
+    expect(round.ball[position]).toBe(upward ? 171 : sign * 231);
+    expect(round.ball[speed]).toBe(240 * sign);
+    tick();
+    expect(round.ball[speed]).toBe(-240 * sign);
+  }
 });
 
 test("brick hits depend on the approach, and every eighth brick gives one heart", () => {
@@ -104,6 +122,17 @@ test("the paddle bounces descending balls, with a wider angle toward each edge",
   fromUnder.tick();
   expect(fromUnder.round.ball.vy).toBe(-240);
   expect(fromUnder.game.events).toEqual([]);
+
+  for (const [lastY, vx, vy, bounce] of [
+    [-112, 0, -240, true], [-112.01, 0, -240, false],
+    [-108, 240, 0, false], [-110, 0, 240, false],
+  ] as const) {
+    const { game, round, tick } = bonus();
+    Object.assign(round.ball, { x: 0, y: lastY, vx, vy, stuck: false });
+    tick();
+    expect(game.events.some(({ type }) => type === "paddle")).toBe(bounce);
+    expect(round.ball.vy).toBe(bounce ? 240 : vy);
+  }
 });
 
 test("a lost ball or expired power brings the room back, while a clear rewards hearts and a shield", () => {

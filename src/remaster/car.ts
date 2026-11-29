@@ -390,7 +390,7 @@ export function crashIntoRound(car: Car, x: number, z: number, r: number): Crash
   let [nx, nz] = [px - x, pz - z];
   let distance = Math.hypot(nx, nz);
   if (distance >= r) return null;
-  const insideBody = ca === across && cl === along;
+  const insideBody = distance === 0 || (ca === across && cl === along);
   if (insideBody) {
     // The center is inside. Move the whole face past it, then another radius.
     const [toSide, toEnd] = [HALF_WIDTH - Math.abs(across), HALF_LENGTH - Math.abs(along)];

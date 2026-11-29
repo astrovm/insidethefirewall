@@ -106,7 +106,7 @@ export class Sprite implements SpriteState {
     const costume = this.currentCostume;
     const scale = this.size / 100;
     const dx = (u - costume.centerX) * scale;
-    const ax = this.flipX < 0 ? -dx : dx;
+    const ax = this.flipX === -1 ? -dx : dx;
     const ay = -(v - costume.centerY) * scale;
     const cos = Math.cos(this.rotation);
     const sin = Math.sin(this.rotation);
@@ -123,7 +123,7 @@ export class Sprite implements SpriteState {
     const sin = Math.sin(this.rotation);
     const ax = dx * cos - dy * sin;
     const ay = dx * sin + dy * cos;
-    return [(this.flipX < 0 ? -ax : ax) / scale + costume.centerX, -ay / scale + costume.centerY];
+    return [(this.flipX === -1 ? -ax : ax) / scale + costume.centerX, -ay / scale + costume.centerY];
   }
 
   private boundsOf(left: number, top: number, right: number, bottom: number): Bounds {
@@ -206,7 +206,7 @@ export class Sprite implements SpriteState {
       ["bottom", Math.max(0, STAGE_HEIGHT / 2 + b.bottom)],
     ] as const;
     let nearest: (typeof distances)[number] = distances[0];
-    for (const [edge, distance] of distances.slice(1)) {
+    for (const [edge, distance] of distances) {
       if (distance < nearest[1]) nearest = [edge, distance];
     }
     if (nearest[1] > 0) return;

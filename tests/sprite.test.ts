@@ -385,6 +385,8 @@ describe("pixel masks", () => {
     expect(a.isTouching(dot(box(), { x: Infinity }))).toBe(false);
     expect(a.isTouching(dot(box(), { y: -Infinity }))).toBe(false);
     expect(a.isTouching(dot(box(), { y: NaN }))).toBe(false);
+    const far = dot(box(), { x: 1e16 });
+    expect(far.isTouching(far)).toBe(false);
   });
 
   test("without a mask, the opaque area is a box that includes its top-left edge only", () => {

@@ -35,9 +35,7 @@ export class Scheduler {
 
   /** Runs every thread until it yields. Threads started now also run this frame. */
   step(): void {
-    for (let i = 0; ; i++) {
-      const thread = this.threads[i];
-      if (!thread) break;
+    for (let i = 0, thread = this.threads[i]; thread; thread = this.threads[++i]) {
       if (thread.done) continue;
       this.current = thread;
       if (thread.script.next().done) thread.done = true;

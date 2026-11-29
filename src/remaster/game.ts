@@ -1182,8 +1182,7 @@ export class Game {
       }
     }
     third.traffic = third.traffic.filter((t) => !trafficGone(t, p.x, p.z));
-    const missing = Math.max(0, TRAFFIC_COUNT - third.traffic.length);
-    for (const _ of Array(missing).keys()) third.traffic.push(spawnTraffic(p.x, p.z, this.random));
+    for (const slot of Array(TRAFFIC_COUNT).keys()) third.traffic[slot] ??= spawnTraffic(p.x, p.z, this.random);
     third.sparks = third.sparks.filter((s) => third.time - s.time < SPARKS_LAST);
     third.blasts = third.blasts.filter((b) => third.time - b.time < BLAST_LAST);
     third.splats = third.splats.filter((s) => third.time - s.time < SPARKS_LAST);
@@ -1501,16 +1500,14 @@ export class Game {
     }
     if (this.third || this.breakout) return;
     const powerUp = this.powerUp;
-    if (powerUp.visible) {
-      this.powerUpShown += DT;
-      if (powerUp.isTouching(this.player)) {
-        const kind = this.powerUpKind;
-        this.grabbed.push(kind);
-        powerUp.visible = false;
-        this.give(kind, powerUp.x, powerUp.y);
-      } else if (this.powerUpShown >= POWER_UP_SHOWN - 1e-9) {
-        powerUp.visible = false;
-      }
+    this.powerUpShown += Number(powerUp.visible) * DT;
+    if (powerUp.isTouching(this.player)) {
+      const kind = this.powerUpKind;
+      this.grabbed.push(kind);
+      powerUp.visible = false;
+      this.give(kind, powerUp.x, powerUp.y);
+    } else if (this.powerUpShown >= POWER_UP_SHOWN - 1e-9) {
+      powerUp.visible = false;
     }
   }
 

@@ -52,11 +52,20 @@ test("the world generates distinct stable cells with scenery and balls off the r
       "5,-2: 5,-2,0 cone 8563.8912792 -2176.1532514 44.9815979 150/70/210 | 5,-2,1 cylinder 8084.1212401 -2171.4526391 48.1022997 150/70/210 | 5,-2,2 box 8433.6466258 -2586.1257735 64.4602023 150/70/210 | 5,-2,3 cone 7607.3829826 -3154.7897756 64.8409549 210/100/30 | 5,-2,4 cylinder 8059.8562894 -2959.9433346 62.9398668 30/170/120",
     ]
   `);
-  const before = cellShapes(-7, 11);
-  for (let i = 1; i <= 401; i++) cellShapes(i, 31);
-  const after = cellShapes(-7, 11);
-  expect(after).not.toBe(before);
-  expect(after).toEqual(before);
+  function fillsBeforeFlush(row: number): number {
+    const before = cellShapes(-7, 11);
+    for (let i = 1; i <= 402; i++) {
+      cellShapes(i, row);
+      const after = cellShapes(-7, 11);
+      if (after === before) continue;
+      expect(after).toEqual(before);
+      return i;
+    }
+    throw new Error("Expected the scenery cache to make room for new cells");
+  }
+  fillsBeforeFlush(31);
+  // The fresh cache now has the cell that triggered the flush and the one we reloaded.
+  expect(fillsBeforeFlush(32)).toBe(400);
 });
 
 test("cheats obey the current screen and leave the next run in a clean state", () => {
@@ -940,6 +949,21 @@ test("power-up countdowns stay active outside the room without grabbing its pick
     expect(game.powers.shield).toBe(0);
     expect(game.powerUp.visible).toBe(true);
     expect(game.grabbed).toEqual([]);
+  }
+});
+
+test("a shield survives a virus hit in god mode, but takes the same hit with god mode off", () => {
+  for (const god of [true, false]) {
+    const game = room();
+    if (god) game.cheat("god");
+    game.virus.setXY(game.player.x, game.player.y);
+    game.warning = 0;
+    game.powers.shield = 5;
+    tick(game);
+    expect(game.health).toBe(1);
+    expect(game.powers.shield).toBe(god ? 5 - DT : 0);
+    expect(game.events.map(({ type }) => type)).toEqual(god ? [] : ["shield"]);
+    expect(game.warning).toBeGreaterThan(0);
   }
 });
 

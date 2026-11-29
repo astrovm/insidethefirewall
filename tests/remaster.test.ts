@@ -81,6 +81,7 @@ function started(seed = 1): Game {
 }
 
 function run(game: Game, seconds: number, input: Partial<Input> = {}): void {
+  if (!Number.isFinite(seconds)) throw new Error("A test needs a finite run time");
   for (let i = 0; i < Math.round(seconds / DT); i++) game.update(hold(input));
 }
 
@@ -309,11 +310,11 @@ describe("jumping", () => {
     game.update(hold({ jump: true, jumpPressed: true }));
     let top = game.player.y;
     let air = DT;
-    while (!game.onGround) {
+    for (; air < 2 && !game.onGround; air += DT) {
       game.update(hold({ jump: air < holdFor }));
       top = Math.max(top, game.player.y);
-      air += DT;
     }
+    expect(game.onGround).toBe(true);
     return { top, air };
   }
 
@@ -367,10 +368,10 @@ describe("jumping", () => {
       parkVirus(game);
       game.update(hold({ jump: true, jumpPressed: true }));
       let air = DT;
-      while (!game.onGround) {
+      for (; air < 2 && !game.onGround; air += DT) {
         game.update(hold({ jump: true, down }));
-        air += DT;
       }
+      expect(game.onGround).toBe(true);
       return air;
     });
     expect(falls[1]!).toBeLessThan(falls[0]!);

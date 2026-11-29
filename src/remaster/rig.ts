@@ -61,7 +61,6 @@ export class Rig {
   private readonly animations: RigData["animations"];
   /** Each bone's matrix this pose, from the model as modeled to posed. */
   private readonly skinning: Float32Array;
-  private readonly vertices: Uint32Array;
 
   constructor(data: RigData, skin: Skin) {
     this.skin = skin;
@@ -72,7 +71,6 @@ export class Rig {
     this.unbind = new Float32Array(data.bones.length * 16);
     for (let i = 0; i < data.bones.length; i++) this.unbind.set(invert(world.subarray(i * 16, i * 16 + 16)), i * 16);
     this.skinning = new Float32Array(data.bones.length * 16);
-    this.vertices = Uint32Array.from({ length: skin.position.length / 3 }, (_, i) => i);
     this.fast = { position: new Float32Array(skin.position), normal: new Float32Array(skin.normal), joints: new Uint8Array(skin.joints), weights: new Float32Array(skin.weights) };
   }
 
@@ -96,8 +94,8 @@ export class Rig {
     for (let i = 0; i < this.parents.length; i++) multiplyInto(this.skinning, i * 16, world, i * 16, this.unbind, i * 16);
     const m = this.skinning;
     const { position, normal, joints, weights } = this.fast;
-    for (const v of this.vertices) {
-      const at = v * 3;
+    for (let at = 0; at >= 0 && at < position.length; at += 3) {
+      const v = at / 3;
       const x = position[at]!, y = position[at + 1]!, z = position[at + 2]!;
       const nx = normal[at]!, ny = normal[at + 1]!, nz = normal[at + 2]!;
       let px = 0, py = 0, pz = 0, qx = 0, qy = 0, qz = 0;

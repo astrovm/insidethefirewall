@@ -83,7 +83,7 @@ export class World {
     return [...this.layers].reverse().map((name) => this.sprites.get(name) as SpriteDef);
   }
 
-  private startHats(match: (hat: Hat) => boolean, restart = false, only?: SpriteDef): Thread[] {
+  private startHats(match: (hat: Hat) => boolean, restart: boolean, only?: SpriteDef): Thread[] {
     // Stryker disable next-line ArrayDeclaration: An unscheduled fake entry cannot make a broadcast wait.
     const started: Thread[] = [];
     for (const def of only ? [only] : this.executionOrder()) {
@@ -98,7 +98,8 @@ export class World {
 
   greenFlag(): void {
     this.stopAll();
-    this.startHats((hat) => "flag" in hat);
+    // Stryker disable next-line BooleanLiteral: Stop all removed the old scripts, so there is no running copy to restart.
+    this.startHats((hat) => "flag" in hat, true);
   }
 
   stopAll(): void {
