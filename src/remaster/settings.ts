@@ -23,9 +23,13 @@ export const FASTEST = 5;
 /** The speed slider moves in 5% steps. */
 const STEPS_PER_ONE = 20;
 
+function finiteNumber(value: unknown): value is number {
+  return Number.isFinite(value);
+}
+
 /** A speed from the slider's range, on a 5% step. */
 export function gameSpeed(value: unknown, fallback = 1): number {
-  if (typeof value !== "number" || !(value > -Infinity && value < Infinity)) return fallback;
+  if (!finiteNumber(value)) return fallback;
   const clamped = Math.min(FASTEST, Math.max(SLOWEST, value));
   return Math.round(clamped * STEPS_PER_ONE) / STEPS_PER_ONE;
 }
@@ -49,7 +53,7 @@ function parseKeys(value: unknown, fallback: Keys): Keys {
 }
 
 const volume = (value: unknown, fallback: number) =>
-  typeof value === "number" && value > -Infinity && value < Infinity ? Math.min(1, Math.max(0, value)) : fallback;
+  finiteNumber(value) ? Math.min(1, Math.max(0, value)) : fallback;
 
 /** Saved settings, with anything missing or broken replaced by the defaults. */
 export function parseSettings(saved: string | null, fallback = defaults): Settings {

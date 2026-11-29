@@ -427,6 +427,17 @@ describe("pixel masks", () => {
     }
   });
 
+  test("touching still checks a single overlapping column or row", () => {
+    for (const [pixel, probe] of [
+      [[1, 0], box({ x: 1, width: 1, height: 2, centerX: 0, centerY: 0 })],
+      [[0, 1], box({ y: 1, width: 2, height: 1, centerX: 0, centerY: 0 })],
+    ] satisfies [[number, number], Costume][]) {
+      const costume = box({ width: 2, height: 2, centerX: 0, centerY: 0, opaque: { left: 0, top: 0, right: 1, bottom: 1 } });
+      applyMask(costume, rgbaWith(2, 2, [pixel]), 2, 2, 1);
+      expect(dot(costume).isTouching(dot(probe))).toBe(true);
+    }
+  });
+
   test("a mask records its pixels and the opaque area in costume units", () => {
     const costume = box({ x: 1, y: 2, width: 3, height: 2 });
     applyMask(costume, rgbaWith(6, 4, [[0, 1], [4, 2], [2, 3]]), 6, 4, 2);

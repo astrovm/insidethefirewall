@@ -212,6 +212,20 @@ test("a flying virus slows the room only while close, with no slow-down in the 3
   `);
 });
 
+test("bullet time includes the exact ninety-pixel gap between costumes", () => {
+  for (const [x, timeScale] of [[110.99, 0.93], [111, 0.93], [111.01, 1]] as const) {
+    const game = room();
+    game.player.size = game.virus.size = 100;
+    game.virus.setXY(x, -100);
+    game.virus.setDirection(90);
+    game.speed = 0;
+    game.warning = 0;
+    game.powers.pill = 5;
+    tick(game);
+    expect(game.timeScale).toBeCloseTo(timeScale, 9);
+  }
+});
+
 test("walking enters only an intact sedan within reach and within one step in height", () => {
   for (const [distance, height, wrecked, husk, enters] of [
     [79, 0, -1, false, true], [80, 0, -1, false, false], [81, 0, -1, false, false],
@@ -580,6 +594,22 @@ test("walking slides along the ramp walls and keeps a pushed ball out of a wall"
   `);
 });
 
+test("a ball trapped against a ramp stays put, and the player backs out only if there is room", () => {
+  for (const [label, px, pz, bx, bz, expectedX, expectedZ] of [
+    ["from the right", 225, 1100, 219, 1100, 251.8, 1100],
+    ["same spot with room", 83, 1100, 83, 1100, 83, 1067.2],
+    ["same spot at the wall", 85, 1100, 85, 1100, 85, 1100],
+  ] as const) {
+    const { game, third } = world();
+    Object.assign(third.player, { x: px, z: pz });
+    const ball = restingBall(label, bx, bz, 20, [200, 200, 200]);
+    third.balls.set(ball.id, ball);
+    tick(game);
+    expect(numbers(third.player.x, third.player.z)).toEqual([expectedX, expectedZ]);
+    expect(numbers(ball.x, ball.z, ball.vx, ball.vz)).toEqual([bx, bz, 0, 0]);
+  }
+});
+
 test("a parked traffic car pushes the walker out of the nearest face", () => {
   const observations: unknown[] = [];
   for (const [label, across, along, y] of [
@@ -784,6 +814,50 @@ test("three-dimensional virus aiming, launch, flight and respawn use all axes", 
   `);
 });
 
+test("a returning virus spawns above the tall post only inside its twenty-pixel clearance", () => {
+  for (const [offset, height] of [[0, 240], [25, 240], [26, 120], [-26, 120]] as const) {
+    const game = new Game(() => 0.5);
+    game.start();
+    game.cheat("dive");
+    const third = game.third;
+    if (!third) throw new Error("Expected the 3D world");
+    third.time = THIRD_IN;
+    Object.assign(third.player, { x: -370 + offset, z: 40 });
+    Object.assign(third.virus, { x: 600, y: 400, z: 40, warning: 0, dx: 0, dy: 0, dz: 0 });
+    tick(game);
+    expect([third.virus.x, third.virus.y, third.virus.z]).toEqual([-370 + offset, height, 520]);
+    expect(third.virus.warning).toBeGreaterThan(0);
+  }
+});
+
+test("the driver reaches the virus only inside the sedan's front and vertical limits", () => {
+  for (const [dx, dz, y, hits] of [
+    [0, 69.9, 24, true], [0, 70, 24, false],
+    [70, 0, 24, false], [-69.9, 0, 24, true],
+    [0, 0, 69.9, true], [0, 0, 70, false],
+    [0, 0, -19.9, true], [0, 0, -20, false],
+  ] as const) {
+    const { game, third } = world("drive");
+    Object.assign(third.virus, { x: third.car.x + dx, z: third.car.z + dz, y, warning: 0, dx: 0, dy: 0, dz: 0 });
+    tick(game);
+    expect(game.events.some((event) => event.type === "smash")).toBe(hits);
+  }
+});
+
+test("feet step onto a low ramp and reset at the floor, with a sound only above the landing threshold", () => {
+  const step = world();
+  Object.assign(step.third.player, { x: 150, z: 1100, y: 38, vy: 0 });
+  tick(step.game);
+  expect(step.third.player.y).toBe(28);
+  for (const finalSpeed of [-64.01, -64, -63.99]) {
+    const { game, third } = world();
+    Object.assign(third.player, { y: -finalSpeed * DT, vy: finalSpeed + 512 * DT, jumps: 1 });
+    tick(game);
+    expect([third.player.y, third.player.vy, third.player.jumps]).toEqual([0, 0, 0]);
+    expect(game.events.some((event) => event.type === "footLand")).toBe(finalSpeed < -64);
+  }
+});
+
 test("traffic wrecks, stale effects, ball contact and coin pickup update the public world", () => {
   const { game, third } = world("drive");
   const t = spawnTraffic(0, 600, seeded(10));
@@ -973,18 +1047,38 @@ test("a burning sedan throws the player out on the first eligible frame and on t
   expect(game.events).toContainEqual({ type: "explode" });
 });
 
+test("a landing sedan clamps the sound level and carries the driver's step and heading", () => {
+  for (const [falling, expectedSound] of [[-63.99, null], [-64, null], [-64.01, 64.01 / 256], [-768, 1]] as const) {
+    const { game, third } = world("drive");
+    const { car, player } = third;
+    Object.assign(car, { y: 0, vx: 0, vy: falling, vz: 190, airborne: true, heading: 0 });
+    tick(game, { left: true });
+    expect(car.airborne).toBe(false);
+    const sound = game.events.find((event) => event.type === "carLand");
+    if (expectedSound === null) expect(sound).toBeUndefined();
+    else expect(sound?.power).toBeCloseTo(expectedSound, 9);
+    expect(car.steer).toBeLessThan(0);
+    expect([player.x, player.y, player.z, player.facing]).toEqual([car.x, car.y, car.z, car.heading]);
+    expect(player.step).toBeCloseTo(Math.abs(car.speed) / 120, 9);
+  }
+  const { game, third } = world("drive");
+  tick(game, { left: true, right: true });
+  expect(third.car.steer).toBe(0);
+});
+
 test("a walker must be moving into a powered portal, and can enter at its top", () => {
-  for (const [side, y, power, movesIn, crosses] of [
-    [1, -55, 5, true, true], [-1, -55, 5, true, true],
-    [1, -54.999, 5, true, false], [-1, -100, 0, true, false],
-    [1, -55, 5, false, false],
+  for (const [side, y, power, beyond, movesIn, crosses] of [
+    [1, -55, 5, 0.2, true, true], [-1, -55, 5, 0.2, true, true],
+    [1, -54.999, 5, 0.2, true, false], [-1, -100, 0, 0.2, true, false],
+    [1, -55, 5, 0.2, false, false], [-1, -55, 5, 0, true, false], [1, -55, 5, 0, true, false],
   ] as const) {
     const game = room();
     game.virus.visible = false;
     game.powers.portal = power;
+    game.player.size = 100;
     const { left, right } = game.player.bounds();
     const half = (right - left) / 2;
-    game.player.setXY(side * (PORTAL_X - half - RUN_ACCELERATION * DT * DT + 0.2), y);
+    game.player.setXY(side * (PORTAL_X - half - RUN_ACCELERATION * DT * DT + beyond), y);
     tick(game, { left: movesIn && side === -1, right: movesIn && side === 1 });
     expect(game.events.some((event) => event.type === "portal")).toBe(crosses);
     if (crosses) {

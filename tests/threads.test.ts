@@ -23,6 +23,16 @@ function worldWith(scripts: ScriptDef[], extra: ScriptDef[] = []): World {
 }
 
 describe("Scratch thread timing", () => {
+  test("an empty thread slot does not block scripts that come after it", () => {
+    const scheduler = new Scheduler();
+    let stepped = 0;
+    scheduler.start("hole", {}, function* () { yield; }, false);
+    scheduler.start("a", {}, function* () { stepped++; yield; }, false);
+    delete scheduler.threads[0];
+    scheduler.step();
+    expect(stepped).toBe(1);
+  });
+
   test("old thread handles stop even when a broadcast replaces them before the next frame", () => {
     const scheduler = new Scheduler();
     const key = {};

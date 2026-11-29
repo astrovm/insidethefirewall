@@ -1603,45 +1603,41 @@ export class Game {
     const speed = BALL_SPEED + BALL_SPEEDUP * round.broken;
     const scale = speed / Math.hypot(ball.vx, ball.vy);
     [ball.vx, ball.vy] = [ball.vx * scale, ball.vy * scale];
-    const steps = Math.ceil((speed * DT) / 4);
-    if (!Number.isSafeInteger(steps)) return false;
-    for (const _ of Array(Math.max(0, steps)).keys()) {
-      const [lastX, lastY] = [ball.x, ball.y];
-      ball.x += (ball.vx * DT) / steps;
-      ball.y += (ball.vy * DT) / steps;
-      if (Math.abs(ball.x) > 240 - BALL_RADIUS) {
-        ball.x = Math.sign(ball.x) * (240 - BALL_RADIUS);
-        ball.vx = -ball.vx;
-      }
-      if (ball.y > 180 - BALL_RADIUS) {
-        ball.y = 180 - BALL_RADIUS;
-        ball.vy = -Math.abs(ball.vy);
-      }
-      const hit = round.bricks.findIndex((there, i) => there && touchesBrick(ball.x, ball.y, i));
-      if (hit >= 0) {
-        round.bricks[hit] = false;
-        round.broken += 1;
-        // From the side if it was beside the brick a moment ago, else from above or below.
-        const [left, right] = brickSides(hit);
-        if (lastX + BALL_RADIUS <= left || lastX - BALL_RADIUS >= right) ball.vx = -ball.vx;
-        else ball.vy = -ball.vy;
-        const heart = round.broken % BRICKS_PER_HEART === 0 && this.health < MAX_HEALTH;
-        if (heart) this.health += 1;
-        this.events.push({ type: "brick", x: ball.x, y: ball.y, heart });
-        break;
-      }
-      const top = PADDLE.y + PADDLE.height / 2;
-      if (ball.vy < 0 && ball.y - BALL_RADIUS <= top && lastY - BALL_RADIUS >= top - 4 && Math.abs(ball.x - round.paddle) <= PADDLE.width / 2 + BALL_RADIUS) {
-        // Off the paddle at an angle from where it hit: the ends send it out wide.
-        const offset = Math.max(-1, Math.min(1, (ball.x - round.paddle) / (PADDLE.width / 2)));
-        const angle = offset * 1.05;
-        [ball.vx, ball.vy] = [Math.sin(angle) * speed, Math.cos(angle) * speed];
-        ball.y = top + BALL_RADIUS;
-        this.events.push({ type: "paddle" });
-      }
-      if (ball.y < PADDLE.y - 30) return false;
+    // Even after 32 bricks, the ball travels less than four pixels per tick.
+    const [lastX, lastY] = [ball.x, ball.y];
+    ball.x += ball.vx * DT;
+    ball.y += ball.vy * DT;
+    if (Math.abs(ball.x) > 240 - BALL_RADIUS) {
+      ball.x = Math.sign(ball.x) * (240 - BALL_RADIUS);
+      ball.vx = -ball.vx;
     }
-    return true;
+    if (ball.y > 180 - BALL_RADIUS) {
+      ball.y = 180 - BALL_RADIUS;
+      ball.vy = -Math.abs(ball.vy);
+    }
+    const hit = round.bricks.findIndex((there, i) => there && touchesBrick(ball.x, ball.y, i));
+    if (hit >= 0) {
+      round.bricks[hit] = false;
+      round.broken += 1;
+      // From the side if it was beside the brick a moment ago, else from above or below.
+      const [left, right] = brickSides(hit);
+      if (lastX + BALL_RADIUS <= left || lastX - BALL_RADIUS >= right) ball.vx = -ball.vx;
+      else ball.vy = -ball.vy;
+      const heart = round.broken % BRICKS_PER_HEART === 0 && this.health < MAX_HEALTH;
+      if (heart) this.health += 1;
+      this.events.push({ type: "brick", x: ball.x, y: ball.y, heart });
+      return true;
+    }
+    const top = PADDLE.y + PADDLE.height / 2;
+    if (ball.vy < 0 && ball.y - BALL_RADIUS <= top && lastY - BALL_RADIUS >= top - 4 && Math.abs(ball.x - round.paddle) <= PADDLE.width / 2 + BALL_RADIUS) {
+      // Off the paddle at an angle from where it hit: the ends send it out wide.
+      const offset = Math.max(-1, Math.min(1, (ball.x - round.paddle) / (PADDLE.width / 2)));
+      const angle = offset * 1.05;
+      [ball.vx, ball.vy] = [Math.sin(angle) * speed, Math.cos(angle) * speed];
+      ball.y = top + BALL_RADIUS;
+      this.events.push({ type: "paddle" });
+    }
+    return !(ball.y < PADDLE.y - 30);
   }
 
   /** Back to the room: hearts for clearing every brick, and the virus back in the monitor. */
@@ -1685,6 +1681,7 @@ export class Game {
   private showPenguin(): void {
     const pickup = this.pickup;
     pickup.setXY(this.randomInt(PICKUP_LEFTMOST, PICKUP_RIGHTMOST), pickup.y);
+    // Stryker disable next-line CallExpression: The production spawn range already keeps the penguin's costume inside the stage.
     pickup.ifOnEdgeBounce();
     pickup.visible = true;
     this.pickupShown = 0;

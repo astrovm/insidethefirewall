@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { playerSkin } from "../src/remaster/player-model.ts";
-import { BLEND, fromTurn, Moves, restingJoints, Rig, toQuat, type MoveAt, type RigData } from "../src/remaster/rig.ts";
+import { BLEND, fromTurn, Moves, nlerp, restingJoints, Rig, toQuat, type Move, type MoveAt, type RigData } from "../src/remaster/rig.ts";
 import { VIRUS_HEIGHT, virusMesh } from "../src/remaster/virus.ts";
 
 /** Compact fingerprints of the render buffers, rounded below Float32 precision. */
@@ -23,8 +23,8 @@ const ARM: RigData = {
 };
 
 /** A made-up arm: a root, and an elbow a meter up it that turns a quarter round z over a second. */
-function arm(): Rig {
-  return new Rig(ARM, {
+function arm(data = ARM): Rig {
+  return new Rig(data, {
     // A hand a meter past the elbow, and a foot on the root.
     position: [0, 2, 0, 1, 0, 0],
     normal: [0, 1, 0, 1, 0, 0],
@@ -41,7 +41,10 @@ function posed(homer: Rig, now: MoveAt, from: MoveAt | null, blend: number) {
   return { hand: [...positions.slice(0, 3)], handNormal: [...normals.slice(0, 3)], foot: [...positions.slice(3, 6)] };
 }
 
-const close = (actual: number[], expected: number[]) => actual.forEach((value, i) => expect(value).toBeCloseTo(expected[i]!, 5));
+const close = (actual: number[], expected: number[]) => {
+  expect(actual).toHaveLength(expected.length);
+  actual.forEach((value, i) => expect(value).toBeCloseTo(expected[i]!, 5));
+};
 
 describe("a skin on the rig", () => {
   test("follows the bones it hangs on, turning with them", () => {
@@ -87,12 +90,50 @@ describe("a skin on the rig", () => {
     expect([moves.now.time, moves.from?.move]).toEqual([0, "loco_walk"]);
   });
 
+  test("the last blend frame clears the previous move and advances both clocks until then", () => {
+    const moves = new Moves();
+    moves.update("loco_idle_rest", 0.2);
+    moves.update("loco_walk", 0.05);
+    expect(moves.from).toEqual({ move: "loco_idle_rest", time: 0.25 });
+    moves.update("loco_walk", 0.05, 2);
+    expect(moves.from).toEqual({ move: "loco_idle_rest", time: 0.3 });
+    moves.update("loco_run", BLEND);
+    expect([moves.from, moves.blend]).toEqual([null, 1]);
+  });
+
+  test("looping and one-shot moves agree at the duration and the last coincident key", () => {
+    const looping: Move[] = ["loco_idle_rest", "loco_walk", "loco_run", "jump_idle_in_air", "flail", "in_car_idle"];
+    const once: Move[] = ["jump_kick", "jump_idle_land"];
+    const clip = {
+      duration: 2, tracks: [{ bone: 1, kind: "position" as const, times: [0, 1, 1, 2], values: [0, 1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9] }],
+    };
+    const homer = arm({ ...ARM, animations: Object.fromEntries([...once, ...looping].map((move) => [move, clip])) });
+    expect(homer.duration("loco_walk")).toBe(2);
+    expect(homer.duration("jump_dash_in_air")).toBe(1);
+    for (const move of [...looping, ...once]) {
+      close(posed(homer, { move, time: 1 }, null, 1).hand, [4, 6, 6]);
+      close(posed(homer, { move, time: 2 }, null, 1).hand, looping.includes(move) ? [0, 2, 0] : [7, 9, 9]);
+      close(posed(homer, { move, time: -0.5 }, null, 1).hand, looping.includes(move) ? [5.5, 7.5, 7.5] : [0, 2, 0]);
+    }
+  });
+
   test("turns read off a matrix are the turns that made it", () => {
-    for (const q of [STILL, QUARTER, [0.5, 0.5, 0.5, 0.5], [0, 1, 0, 0], [1, 0, 0, 0], [0, 0, 1, 0]] as [number, number, number, number][]) {
+    const turns = [STILL, QUARTER, [0.5, 0.5, 0.5, 0.5], [0, 1, 0, 0], [1, 0, 0, 0], [0, 0, 1, 0],
+      [0.19, 0.79, -0.43, -0.2], [-0.9, 0.71, 0.25, 0.1], [0.4, -0.12, -0.88, 0.21], [0.45, 0.38, 0.3, 0.6]] as [number, number, number, number][];
+    for (const raw of turns) {
+      const q = raw.map((value) => value / Math.hypot(...raw)) as [number, number, number, number];
       const back = toQuat(fromTurn(q, [1, 2, 3]));
       const sign = Math.sign(back.find((c: number) => Math.abs(c) > 1e-6)!) * Math.sign(q.find((c) => Math.abs(c) > 1e-6)!);
       close(back.map((c: number) => c * sign), q);
     }
+  });
+
+  test("blending either notation for a turn produces the same shortest rotation", () => {
+    const a = [0.5, 0.5, 0.5, 0.5] as [number, number, number, number];
+    const b = [0.5, 0.5, -0.5, 0.5] as [number, number, number, number];
+    const flipped = b.map((value) => -value) as typeof b;
+    close(nlerp(a, b, 0.5), [Math.sqrt(1 / 3), Math.sqrt(1 / 3), 0, Math.sqrt(1 / 3)]);
+    close(nlerp(a, flipped, 0.5), nlerp(a, b, 0.5));
   });
 });
 

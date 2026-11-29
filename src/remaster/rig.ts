@@ -94,7 +94,7 @@ export class Rig {
     for (let i = 0; i < this.parents.length; i++) multiplyInto(this.skinning, i * 16, world, i * 16, this.unbind, i * 16);
     const m = this.skinning;
     const { position, normal, joints, weights } = this.fast;
-    for (let at = 0; at >= 0 && at < position.length; at += 3) {
+    for (let at = 0; at in position; at += 3) {
       const v = at / 3;
       const x = position[at]!, y = position[at + 1]!, z = position[at + 2]!;
       const nx = normal[at]!, ny = normal[at + 1]!, nz = normal[at + 2]!;

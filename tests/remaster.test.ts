@@ -779,6 +779,12 @@ describe("game over", () => {
     expect(shown).toEqual([false, false, true, true, false, true, false, false, true, false, true]);
   });
 
+  test("the Half-Life 3 logo uses the same open and closed endpoints late in its schedule", () => {
+    // At this time the early-frame tolerance rounds away, so ends of the cycle are exact.
+    const cycle = 14 * 3_000_000 + 10;
+    expect([0, 2, 4, 6, 14].map((offset) => hl3Shown(cycle + offset))).toEqual([true, false, true, false, true]);
+  });
+
   test("going back to the title clears the stage", () => {
     const game = lost();
     game.toTitle();
@@ -1312,6 +1318,22 @@ describe("hearts", () => {
     game.player.setXY(underPenguin(game), GROUND_Y + 40);
     game.update(noInput);
   }
+
+  test("the penguin disappears on its exact last frame without awarding a heart", () => {
+    const game = started();
+    parkVirus(game);
+    game.player.setXY(205, GROUND_Y);
+    game.pickup.setXY(-120, -25);
+    game.pickup.visible = true;
+    const state = game as unknown as { pickupShown: number };
+    const last = PICKUP_SHOWN - 1e-9;
+    state.pickupShown = last - 2 * DT;
+    game.update(noInput);
+    expect(game.pickup.visible).toBe(true);
+    state.pickupShown = last - DT;
+    game.update(noInput);
+    expect([game.pickup.visible, game.pickupLeft, game.health]).toEqual([false, 0, 1]);
+  });
 
   test("a penguin adds a heart, up to 5", () => {
     const game = started();

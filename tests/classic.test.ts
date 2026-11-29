@@ -280,7 +280,7 @@ describe("health pickup", () => {
     runUntil(world, () => {
       world.sprite("virus").setXY(-1, 134);
       return pickup.visible;
-    });
+    }, 330);
     return { world, pickup, waited: world.tick - start };
   }
 
@@ -291,7 +291,7 @@ describe("health pickup", () => {
     const shown = runUntil(world, () => {
       world.sprite("virus").setXY(-1, 134);
       return !pickup.visible;
-    });
+    }, 90);
     expect(shown).toBe(60);
   });
 

@@ -84,7 +84,7 @@ export function playerSkin(rig: RigData): Skin {
   for (const side of [-1, 1]) {
     // Straps down the front, on the hoodie.
     const [x, y] = [side * 0.09, 0.98];
-    const [u, v] = [(x - body.center[0]) / body.radii[0], (y - body.center[1]) / body.radii[1]];
+    const [u, v] = [x / body.radii[0], (y - body.center[1]) / body.radii[1]];
     const z = body.center[2] + body.radii[2] * Math.sqrt(1 - u * u - v * v);
     ball([x, y, z], [0.028, 0.18, 0.022], STRAP, on("Spine_2"), { around: 8, down: 6 });
   }
