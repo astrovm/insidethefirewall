@@ -33,6 +33,22 @@ describe("Scratch thread timing", () => {
     expect(stepped).toBe(1);
   });
 
+  test("a thread inherited past the end of the list does not run", () => {
+    const scheduler = new Scheduler();
+    const detached = new Scheduler();
+    let ran = false;
+    const orphan = detached.start("detached", {}, function* () { ran = true; yield; }, false);
+    if (!orphan) throw new Error("Expected a detached thread");
+    scheduler.start("active", {}, function* () { yield; }, false);
+    const withTrailingThread = Object.create(Array.prototype, {
+      [scheduler.threads.length]: { value: orphan },
+    });
+    Object.setPrototypeOf(scheduler.threads, withTrailingThread);
+    scheduler.step();
+    expect(ran).toBe(false);
+    expect(scheduler.threads.map(({ owner }) => owner)).toEqual(["active"]);
+  });
+
   test("old thread handles stop even when a broadcast replaces them before the next frame", () => {
     const scheduler = new Scheduler();
     const key = {};
