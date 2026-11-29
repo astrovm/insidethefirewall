@@ -18,25 +18,28 @@ import {
   cellCoins,
   cellOf,
   cellRamp,
+  coinsNear,
   driveTraffic,
   grabs,
   ground,
   hitTraffic,
   LANE,
   rampHeight,
+  rampsNear,
   rampWall,
   roadX,
   roadZ,
   ROAD_HALF_WIDTH,
   spawnTraffic,
   TRAFFIC_HIT_POINTS,
+  visitNearbyCells,
 } from "../src/remaster/streets.ts";
 import { seeded } from "./support.ts";
 
 const DT = 1 / 120;
 const still: CarControls = { gas: false, brake: false, handbrake: false, steer: 0 };
 function drive(car: Car, seconds: number, controls: Partial<CarControls> = {}): void {
-  for (let t = 0; t < seconds; t += DT) driveCar(car, { ...still, ...controls }, DT, ground);
+  for (let t = 0; t < seconds; t += DT) driveCar(car, { ...still, ...controls }, DT);
 }
 
 describe("Homer's car on its springs", () => {
@@ -183,6 +186,23 @@ describe("crashes", () => {
 });
 
 describe("streets", () => {
+  test("terrain searches visit nine cells and finish when a position leaves the numeric world", () => {
+    const cells: Array<[number, number]> = [];
+    visitNearbyCells(-0.5, 600.5, (i, j) => cells.push([i, j]));
+    expect(cells).toEqual([
+      [-1, -1], [-1, 0], [-1, 1],
+      [0, -1], [0, 0], [0, 1],
+      [1, -1], [1, 0], [1, 1],
+    ]);
+    expect(ground(150, 1080)).toBeGreaterThan(0);
+    expect(coinsNear(0, 600).some((coin) => coin.id === "0,0,0")).toBe(true);
+    for (const [x, z] of [[-Infinity, 0], [0, Infinity], [NaN, 0], [Number.MAX_VALUE, 0], [0, -Number.MAX_VALUE]] as const) {
+      expect(ground(x, z)).toBe(0);
+      expect(rampsNear(x, z)).toEqual([]);
+      expect(coinsNear(x, z)).toEqual([]);
+    }
+  });
+
   test("roads run along the squares' edges", () => {
     expect(cellOf(roadX(0) - 1, 600)).toEqual([0, 0]);
     expect(cellOf(roadX(0) + 1, 600)).toEqual([1, 0]);

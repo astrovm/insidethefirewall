@@ -2104,6 +2104,11 @@ describe("the 3D world", () => {
     }
   });
 
+  test("no props or terrain are generated around an invalid position", () => {
+    expect(shapesNear(-Infinity, 0)).toEqual([]);
+    expect(floorUnder(0, Number.MAX_VALUE, 25)).toBe(0);
+  });
+
   test("a grounded kick hops less than a jump", () => {
     const game = onFoot();
     const p = game.third?.player;

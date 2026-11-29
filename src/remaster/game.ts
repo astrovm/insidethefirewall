@@ -23,6 +23,7 @@ import {
   spawnTraffic,
   TRAFFIC_COUNT,
   trafficGone,
+  visitNearbyCells,
   type Traffic,
 } from "./streets.ts";
 
@@ -333,14 +334,11 @@ function makeShapes(i: number, j: number): ThirdShape[] {
 
 /** Everything standing still near `x`, `z`, for the car to bump into: the first square's shapes and the made-up ones around, but not the balls. */
 export function shapesNear(x: number, z: number): readonly Shape[] {
-  const [ci, cj] = thirdCell(x, z);
   const shapes: Shape[] = [];
-  for (let i = ci - 1; i <= ci + 1; i++) {
-    for (let j = cj - 1; j <= cj + 1; j++) {
-      if (i === 0 && j === 0) shapes.push(...THIRD_PROPS);
-      else for (const { kind, x, z, r } of cellShapes(i, j)) if (kind !== "sphere") shapes.push({ kind, x, z, r, top: shapeTop(kind, r) });
-    }
-  }
+  visitNearbyCells(x, z, (i, j) => {
+    if (i === 0 && j === 0) shapes.push(...THIRD_PROPS);
+    else for (const { kind, x, z, r } of cellShapes(i, j)) if (kind !== "sphere") shapes.push({ kind, x, z, r, top: shapeTop(kind, r) });
+  });
   return shapes;
 }
 
@@ -1198,12 +1196,9 @@ export class Game {
   private updateBalls(): void {
     const third = this.third!;
     const p = third.player;
-    const [ci, cj] = thirdCell(p.x, p.z);
-    for (let i = ci - 1; i <= ci + 1; i++) {
-      for (let j = cj - 1; j <= cj + 1; j++) {
-        for (const { id, x, z, r, color } of cellBalls(i, j)) if (!third.balls.has(id)) third.balls.set(id, restingBall(id, x, z, r, color));
-      }
-    }
+    visitNearbyCells(p.x, p.z, (i, j) => {
+      for (const { id, x, z, r, color } of cellBalls(i, j)) if (!third.balls.has(id)) third.balls.set(id, restingBall(id, x, z, r, color));
+    });
     const balls = [...third.balls.values()];
     let hardest = 0;
     for (const car of [third.car, ...third.traffic.map((t) => t.car)]) {

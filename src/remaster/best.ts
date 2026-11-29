@@ -5,6 +5,7 @@ import { FASTEST } from "./settings.ts";
 
 const KEY = "insidethefirewall.best";
 type BestStorage = Pick<Storage, "getItem" | "setItem">;
+// Stryker disable next-line ObjectLiteral,ArrowFunction: Without browser storage, missing fallback methods also leave the record in memory.
 const NO_STORAGE: BestStorage = { getItem: () => null, setItem: () => {} };
 
 /**

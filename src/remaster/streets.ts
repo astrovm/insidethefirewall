@@ -21,6 +21,19 @@ export function cellOf(x: number, z: number): [number, number] {
   return [Math.floor(x / CELL + 0.5), Math.floor((z - FIRST_CELL_Z) / CELL + 0.5)];
 }
 
+/** Whether world coordinates can still distinguish neighboring whole positions. */
+export function isWorldPoint(x: number, z: number): boolean {
+  return Number.isSafeInteger(Math.trunc(x)) && Number.isSafeInteger(Math.trunc(z));
+}
+
+/** Visits at most nine cells. Do not step large or non-finite cell indices in a loop. */
+export function visitNearbyCells(x: number, z: number, visit: (i: number, j: number) => void): void {
+  if (!isWorldPoint(x, z)) return;
+  const [ci, cj] = cellOf(x, z);
+  const offsets = [-1, 0, 1];
+  for (const di of offsets) for (const dj of offsets) visit(ci + di, cj + dj);
+}
+
 /** A number from 0 to 1, always the same for the same square and `n`. */
 export function cellRandom(i: number, j: number, n: number): number {
   let h = Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(n + 1, 83492791);
@@ -72,12 +85,11 @@ export function rampHeight(ramp: Ramp, x: number, z: number): number {
 
 /** The ramps in the squares around a point. */
 export function rampsNear(x: number, z: number): Ramp[] {
-  const [ci, cj] = cellOf(x, z);
   const ramps: Ramp[] = [];
-  for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) {
+  visitNearbyCells(x, z, (i, j) => {
     const ramp = cellRamp(i, j);
     if (ramp) ramps.push(ramp);
-  }
+  });
   return ramps;
 }
 
@@ -145,9 +157,8 @@ export function cellCoins(i: number, j: number): Coin[] {
 
 /** The coins in the squares around a point. */
 export function coinsNear(x: number, z: number): Coin[] {
-  const [ci, cj] = cellOf(x, z);
   const coins: Coin[] = [];
-  for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) coins.push(...cellCoins(i, j));
+  visitNearbyCells(x, z, (i, j) => coins.push(...cellCoins(i, j)));
   return coins;
 }
 
