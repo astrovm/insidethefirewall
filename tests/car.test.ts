@@ -16,6 +16,16 @@ test("the parked sedan starts level and ready to drive", () => {
   });
 });
 
+test("rising suspension keeps the original rounding and an invalid wheel speed keeps the handbrake skid", () => {
+  const rising = { ...parkedCar(0, 0), y: 0.376, vy: 4.947368421052632 };
+  driveCar(rising, idle, DT);
+  expect(rising.vy).toBe(4.6511955215303535);
+
+  const skid: Car = { ...parkedCar(0, 0), vx: NaN, vz: 80, grip: "handbrake" };
+  driveCar(skid, { ...idle, gas: true, handbrake: true }, DT);
+  expect([skid.grip, skid.skid]).toEqual(["handbrake", 0.5]);
+});
+
 test("a physics tick preserves the sedan's tuned response to controls and terrain", () => {
   const trace: string[] = [];
   function tick(name: string, state: Partial<Car>, controls: Partial<CarControls>, floor?: Ground) {
@@ -187,6 +197,22 @@ test("an exterior round prop at the exact side radius has no contact", () => {
   expect(contact?.x).toBe(HALF_WIDTH);
   expect(contact?.z).toBeCloseTo(7, 9);
   expect(contact?.impulse).toBeGreaterThan(0);
+});
+
+test("an exterior prop almost coincident with a corner still uses the original face normal", () => {
+  const car = parkedCar(0, 0);
+  const contact = crashIntoRound(car, 35.2 + 3e-7, 64 + 4e-7, 10);
+  expect(contact).toEqual({ impulse: 0, x: 35.2, z: 63.99999999999999 });
+  expect([car.x, car.z]).toEqual([0, -10]);
+});
+
+test("a round contact reports a nonfinite impulse the same way as the sedan's other impacts", () => {
+  const car = { ...parkedCar(0, 0), vx: NaN, vz: 5 };
+  const contact = crashIntoRound(car, 50, 0, 20);
+  expect(contact?.impulse).toBeNaN();
+  expect(car.vz).toBeNaN();
+  expect(car.spin).toBeNaN();
+  expect(car.x).toBeCloseTo(-5.2, 10);
 });
 
 test("a round prop starts inside a turned sedan and clears the nearest side or end", () => {

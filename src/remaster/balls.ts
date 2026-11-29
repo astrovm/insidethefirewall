@@ -113,10 +113,12 @@ export function moveBall(ball: Ball, dt: number, floor: Floor, shapes: readonly 
     if (distance >= reach) continue;
     const [nx, nz] = distance > 0 ? [dx / distance, dz / distance] : [0, -1];
     [x, z] = [shape.x + nx * reach, shape.z + nz * reach];
-    const impact = Math.max(0, -(ball.vx * nx + ball.vz * nz));
-    bounce = Math.max(bounce, impact);
-    ball.vx += (1 + WALL_BOUNCE) * impact * nx;
-    ball.vz += (1 + WALL_BOUNCE) * impact * nz;
+    const toward = ball.vx * nx + ball.vz * nz;
+    if (toward < 0) {
+      bounce = Math.max(bounce, -toward);
+      ball.vx -= (1 + WALL_BOUNCE) * toward * nx;
+      ball.vz -= (1 + WALL_BOUNCE) * toward * nz;
+    }
   }
   roll(ball, x - ball.x, z - ball.z);
   [ball.x, ball.z] = [x, z];
@@ -142,8 +144,10 @@ export function moveBall(ball: Ball, dt: number, floor: Floor, shapes: readonly 
 /** Whether a ball at `x`, `z` would be in a ramp's wall: floor higher than it rolls up, round its middle and edges. */
 function inWall(ball: Ball, x: number, z: number, floor: Floor): boolean {
   const edge = ball.r * 0.7;
+  // Adding a zero offset gives +0 for the center coordinate even if it was -0.
+  const [cx, cz] = [x + 0, z + 0];
   const tooHigh = (px: number, pz: number) => floor(px, pz, ball.y) > ball.y + STEP;
-  return tooHigh(x, z) || tooHigh(x + edge, z) || tooHigh(x - edge, z) || tooHigh(x, z + edge) || tooHigh(x, z - edge);
+  return tooHigh(cx, cz) || tooHigh(x + edge, cz) || tooHigh(x - edge, cz) || tooHigh(cx, z + edge) || tooHigh(cx, z - edge);
 }
 
 /** Whether a ball is stuck in a ramp's wall or the side of a shape, so it can't be pushed there. */
@@ -184,9 +188,10 @@ export function pushBall(ball: Ball, x: number, z: number, vx: number, vz: numbe
   const [nx, nz] = distance > 0 ? [dx / distance, dz / distance] : [0, 1];
   [ball.x, ball.z] = [x + nx * reach, z + nz * reach];
   const [pushing, going] = [vx * nx + vz * nz, ball.vx * nx + ball.vz * nz];
-  const boost = Math.max(0, pushing * DRIBBLE - going);
-  ball.vx += boost * nx;
-  ball.vz += boost * nz;
+  if (going < pushing * DRIBBLE) {
+    ball.vx += (pushing * DRIBBLE - going) * nx;
+    ball.vz += (pushing * DRIBBLE - going) * nz;
+  }
   wake(ball);
   return true;
 }
@@ -247,11 +252,11 @@ export function collideBalls(a: Ball, b: Ball): number {
   wake(a);
   wake(b);
   const toward = (b.vx - a.vx) * n[0] + (b.vy - a.vy) * n[1] + (b.vz - a.vz) * n[2];
-  const impact = Math.max(0, -toward);
-  const impulse = ((1 + BALL_BOUNCE) * impact) / (1 / ma + 1 / mb);
+  if (toward >= 0) return 0;
+  const impulse = (-(1 + BALL_BOUNCE) * toward) / (1 / ma + 1 / mb);
   [a.vx, a.vy, a.vz] = [a.vx - (impulse / ma) * n[0], a.vy - (impulse / ma) * n[1], a.vz - (impulse / ma) * n[2]];
   [b.vx, b.vy, b.vz] = [b.vx + (impulse / mb) * n[0], b.vy + (impulse / mb) * n[1], b.vz + (impulse / mb) * n[2]];
-  return impact;
+  return -toward;
 }
 
 /** Whether a point is inside a ball. */

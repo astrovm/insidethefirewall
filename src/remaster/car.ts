@@ -292,7 +292,8 @@ function suspension(car: Car, ground: Ground, dt: number): number[] {
     if (above >= hang) return 0;
     // Pushes harder near the bottom of its travel. Damps sinking more than rising, as in the game.
     const spring = load - SPRING * above * (above < -TRAVEL * 0.75 ? 3 : 1);
-    const damper = -DAMPER * (Math.min(0, rate) + Math.max(0, rate) * 0.3);
+    const damping = -DAMPER * rate;
+    const damper = Math.max(0, damping) + Math.min(0, damping) * 0.3;
     const force = Math.max(1e-6, spring + damper);
     lift += force;
     pitchTorque += force * wheel.along;
@@ -318,7 +319,7 @@ function suspension(car: Car, ground: Ground, dt: number): number[] {
 function skidLevel(car: Car, ofTop: number, ahead: number, across: number, speed: number, brake: boolean, eBrake: boolean, burnout: number): number {
   let skid = 0;
   if (car.grip !== "normal") {
-    skid = Math.abs(across) / (speed || 1);
+    skid = speed > 0 ? Math.abs(across) / speed : 0;
   }
   if (brake && ofTop > 0.07 && ahead > 0 && ofTop < 0.5) skid = 1;
   if (eBrake && (car.grip !== "normal" || ofTop > 0.07)) skid = Math.max(skid, 0.5);
@@ -390,21 +391,21 @@ export function crashIntoRound(car: Car, x: number, z: number, r: number): Crash
   let [nx, nz] = [px - x, pz - z];
   let distance = Math.hypot(nx, nz);
   if (distance >= r) return null;
-  const insideBody = distance === 0 || (ca === across && cl === along);
-  if (insideBody) {
-    // The center is inside. Move the whole face past it, then another radius.
+  const insideBody = ca === across && cl === along;
+  if (insideBody || distance < 1e-6) {
+    // Keep the face normal for nearly coincident points. Move the whole face only when the center is inside.
     const [toSide, toEnd] = [HALF_WIDTH - Math.abs(across), HALF_LENGTH - Math.abs(along)];
     if (toSide < toEnd) {
       const na = across < 0 ? 1 : -1;
       ca = -na * HALF_WIDTH;
       [nx, nz] = [na * cos, -na * sin];
-      distance = -toSide;
+      distance = insideBody ? -toSide : 0;
     } else {
       // An end can only be nearest away from the center of this long body.
       const nl = -Math.sign(along);
       cl = -nl * HALF_LENGTH;
       [nx, nz] = [nl * sin, nl * cos];
-      distance = -toEnd;
+      distance = insideBody ? -toEnd : 0;
     }
   } else [nx, nz] = [nx / distance, nz / distance];
   const push = r - distance;
@@ -513,7 +514,7 @@ function bounce(a: Car, b: Car | null, x: number, z: number, nx: number, nz: num
   const [va, vb] = [pointVelocity(a, ax, az), pointVelocity(b, bx, bz)];
   const [rvx, rvz] = [va[0] - vb[0], va[1] - vb[1]];
   const approach = -(rvx * nx + rvz * nz);
-  if (Math.sign(approach) !== 1) return 0;
+  if (approach <= 0) return 0;
   const turnA = az * nx - ax * nz;
   const turnB = bz * nx - bx * nz;
   const weight = 1 / MASS + (turnA * turnA) / INERTIA + (b ? 1 / MASS + (turnB * turnB) / INERTIA : 0);

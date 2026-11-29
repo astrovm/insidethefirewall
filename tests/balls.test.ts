@@ -22,6 +22,45 @@ function expectVector(actual: readonly number[], expected: readonly number[]): v
 }
 
 describe("balls", () => {
+  test("an invalid velocity does not spread into the other axis during prop contact", () => {
+    const b = { ...ball(10, 0), y: 5, vx: NaN, vz: 13, asleep: false };
+    const bounce = moveBall(b, DT, flat, [{ x: 0, z: 0, r: 16, top: 70 }]);
+    expect(bounce).toBe(0);
+    expect(b.vx).toBeNaN();
+    expect(b.vz).toBe(13);
+
+    const pushed = { ...ball(0, 8), vx: 1, vz: 2 };
+    expect(pushBall(pushed, 0, 0, NaN, 5, 14, 0, 50)).toBe(true);
+    expect([pushed.vx, pushed.vz]).toEqual([1, 2]);
+  });
+
+  test("separating stationary balls do not change a signed-zero velocity", () => {
+    const first = ball(0, 0, 10);
+    const second = { ...ball(10, 0, 10), vy: -0 };
+    expect(collideBalls(first, second)).toBe(0);
+    expect(Object.is(second.vy, -0)).toBe(true);
+    expect(second.x - first.x).toBe(20);
+  });
+
+  test("the center and side wall probes do not snag a ball at signed zero", () => {
+    const b = { ...ball(), x: -0 };
+    expect(ballStuck(b, (x) => Object.is(x, -0) ? 100 : 0, [])).toBe(false);
+    expect(ballStuck({ ...ball(), z: -0 }, (_x, z) => Object.is(z, -0) ? 100 : 0, [])).toBe(false);
+  });
+
+  test("tangent contact and a still push preserve signed zero instead of applying a zero impulse", () => {
+    const tangent = { ...ball(), y: 5, vx: -0, vz: 13, asleep: false };
+    expect(moveBall(tangent, DT, flat, [{ x: 20, z: 13 * DT, r: 16, top: 70 }])).toBe(0);
+    expect(Object.is(tangent.vx, -0)).toBe(true);
+    expect(tangent.vz).toBe(13);
+
+    const still = { ...ball(0, 8), vx: -0, vz: -0 };
+    expect(pushBall(still, 0, 0, 0, 0, 14, 0, 50)).toBe(true);
+    expect(still.asleep).toBe(false);
+    expect(Object.is(still.vx, -0)).toBe(true);
+    expect(Object.is(still.vz, -0)).toBe(true);
+  });
+
   test("a ball lying still stays put", () => {
     const b = ball();
     expect(b.asleep).toBe(true);
