@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { CELL, cellCoins, spawnTraffic } from "../src/remaster/streets.ts";
 import { restingBall } from "../src/remaster/balls.ts";
 import { carPoint, parkedCar } from "../src/remaster/car.ts";
-import { cellBalls, cellShapes, DT, floorUnder, Game, GROUND_Y, noInput, PORTAL_X, RETRY_LOCK, RUN_ACCELERATION, SCREEN, THIRD_IN, WRECK_BURN, type Cheat, type Input } from "../src/remaster/game.ts";
+import { cellBalls, cellShapes, DT, floorUnder, Game, GROUND_Y, noInput, PORTAL_X, RETRY_LOCK, RUN_ACCELERATION, SCREEN, THIRD_IN, THIRD_OUT, THIRD_TIME, WRECK_BURN, type Cheat, type Input } from "../src/remaster/game.ts";
 import { seeded } from "./support.ts";
 
 function room(seed = 17): Game {
@@ -92,6 +92,17 @@ test("a hidden pickup leaves the previous-frame draw state and a restart opens a
   expect(game.canRetry).toBe(false);
   game.overTime = RETRY_LOCK - 1e-9;
   expect(game.canRetry).toBe(true);
+});
+
+test("hit-stop holds the frame only when more than the time tolerance remains", () => {
+  for (const [frozen, elapsed] of [[1e-9, DT], [1.01e-9, 0]] as const) {
+    const game = room();
+    game.frozen = frozen;
+    tick(game);
+    expect(game.time).toBe(elapsed);
+    tick(game);
+    expect(game.time).toBe(elapsed + DT);
+  }
 });
 
 test("shoes reach their tuned top speed and the jetpack can settle on the floor at zero vertical speed", () => {
@@ -925,6 +936,23 @@ test("the driver reaches the virus only inside the sedan's front and vertical li
   }
 });
 
+test("a 3D smash does not leave a near-miss sound waiting in the room", () => {
+  const { game, third } = world("drive");
+  Object.assign(third.virus, { x: third.car.x, y: 35, z: third.car.z, warning: 0, dx: 0, dy: 0, dz: 0 });
+  tick(game);
+  expect(game.events).toContainEqual({ type: "smash" });
+  third.time = THIRD_TIME + THIRD_OUT - DT;
+  tick(game);
+  expect(game.third).toBeNull();
+  game.events.length = 0;
+  game.warning = 0;
+  game.virus.setXY(239, -100);
+  game.virus.setDirection(90);
+  tick(game);
+  expect(game.warning).toBeGreaterThan(0);
+  expect(game.events.some((event) => event.type === "nearMiss")).toBe(false);
+});
+
 test("the virus splats only inside the whole rotated body of a parked car", () => {
   for (const [across, along, y, hits] of [
     [34, 45, 21, true], [36, 45, 21, false], [-36, -60, 21, false],
@@ -939,6 +967,16 @@ test("the virus splats only inside the whole rotated body of a parked car", () =
     tick(game);
     expect(game.events.some((event) => event.type === "splat")).toBe(hits);
   }
+});
+
+test("a fast virus hits the thin post during the frame and draws its splat at the hit", () => {
+  const { game, third } = world();
+  Object.assign(third.player, { x: -300, z: 420 });
+  Object.assign(third.virus, { x: -370, y: 90, z: 490, warning: 0, dx: 0, dy: 0, dz: 1 });
+  game.speed = 7200;
+  tick(game);
+  expect(third.splats).toEqual([{ x: -370, y: 90, z: 520, time: third.time }]);
+  expect(game.events).toContainEqual({ type: "splat" });
 });
 
 test("feet step onto a low ramp and reset at the floor, with a sound only above the landing threshold", () => {
@@ -1032,6 +1070,43 @@ test("an explosion stops drawing at the exact end of its lifetime", () => {
   tick(game);
   expect(third.time).toBe(3);
   expect(third.blasts.map((blast) => blast.x)).toEqual([2]);
+});
+
+test("standing balls stay still until one rolls into the other, making a sound at a real impact", () => {
+  for (const speed of [0, 160, 800]) {
+    const { game, third } = world();
+    const a = restingBall("first", 600, 420, 20, [200, 200, 200]);
+    const b = restingBall("second", 630, 420, 20, [200, 200, 200]);
+    if (speed) Object.assign(b, { vx: -speed, asleep: false });
+    third.balls.set(a.id, a);
+    third.balls.set(b.id, b);
+    tick(game);
+    const bounce = game.events.find((event) => event.type === "bounce");
+    if (!speed) {
+      expect([a.x, b.x, a.vx, b.vx]).toEqual([600, 630, 0, 0]);
+      expect(bounce).toBeUndefined();
+    } else {
+      expect(a.vx).toBeLessThan(0);
+      expect(bounce?.power).toBeGreaterThan(0);
+      if (speed === 160) expect(bounce?.power).toBeLessThan(1);
+      else expect(bounce?.power).toBe(1);
+    }
+  }
+});
+
+test("coin reach is measured at the walker's chest or above the sedan", () => {
+  const coin = cellCoins(0, 0)[0];
+  if (!coin) throw new Error("Expected the first coin");
+  for (const [mode, y, collects] of [
+    ["dive", 47.99, true], ["dive", 48, false],
+    ["drive", 90, true], ["drive", 120, false],
+  ] as const) {
+    const { game, third } = world(mode);
+    Object.assign(third.player, { x: coin.x, y, z: coin.z, vy: 512 * DT });
+    if (mode === "drive") Object.assign(third.car, { x: coin.x, y, z: coin.z, airborne: true });
+    tick(game);
+    expect(third.coins.has(coin.id)).toBe(collects);
+  }
 });
 
 test("the game brings traffic and balls near the player's new cell", () => {
@@ -1299,6 +1374,22 @@ test("power-up countdowns stay active outside the room without grabbing its pick
     expect(game.powers.shield).toBe(0);
     expect(game.powerUp.visible).toBe(true);
     expect(game.grabbed).toEqual([]);
+  }
+});
+
+test("a queued pickup appears only when the 3D world or bonus round returns to the room", () => {
+  for (const mode of ["dive", "ball"] as const) {
+    const game = room();
+    game.cheat(mode);
+    game.cheat("powerUpNow");
+    tick(game);
+    expect(game.powerUp.visible).toBe(false);
+    expect(game.events.some((event) => event.type === "appear")).toBe(false);
+    if (game.third) game.third.time = THIRD_TIME + THIRD_OUT - DT;
+    else game.powers.ball = 0;
+    tick(game);
+    expect(game.powerUp.visible).toBe(true);
+    expect(game.events.filter((event) => event.type === "appear")).toHaveLength(1);
   }
 });
 
