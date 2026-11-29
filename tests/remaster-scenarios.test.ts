@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { CELL, cellCoins, spawnTraffic } from "../src/remaster/streets.ts";
 import { restingBall } from "../src/remaster/balls.ts";
 import { carPoint, parkedCar } from "../src/remaster/car.ts";
-import { AIM_LOCK, cellBalls, cellShapes, DT, ESCAPE_BURST, ESCAPE_STUCK, flameCostumes, floorUnder, Game, GROUND_Y, noInput, PORTAL_X, powerUpCostumes, RETRY_LOCK, RUN_ACCELERATION, SCREEN, THIRD_IN, THIRD_OUT, THIRD_TIME, wrapAround, WRECK_BURN, type Cheat, type Input } from "../src/remaster/game.ts";
+import { AIM_LOCK, CEILING_Y, cellBalls, cellShapes, DT, ESCAPE_BURST, ESCAPE_STUCK, flameCostumes, floorUnder, FLY_SPEED, Game, GROUND_Y, noInput, PORTAL_X, powerUpCostumes, RETRY_LOCK, RUN_ACCELERATION, SCREEN, THIRD_IN, THIRD_OUT, THIRD_TIME, wrapAround, WRECK_BURN, type Cheat, type Input } from "../src/remaster/game.ts";
 import { seeded } from "./support.ts";
 
 function room(seed = 17): Game {
@@ -1559,6 +1559,63 @@ test("a walker must be moving into a powered portal, and can enter at its top", 
       expect(game.player.direction).toBe(side * 90);
     }
   }
+});
+
+test("standing in either portal plane does not cross it and walking in the room still works", () => {
+  for (const side of [-1, 1]) {
+    const game = room();
+    game.virus.visible = false;
+    game.powers.portal = 5;
+    game.player.size = 100;
+    const { left, right } = game.player.bounds();
+    const x = side * (PORTAL_X - (right - left) / 2 + 0.5);
+    game.player.setXY(x, GROUND_Y);
+    tick(game);
+    expect(game.events).toEqual([]);
+    expect(game.player.x).toBe(x);
+    game.player.setXY(0, GROUND_Y);
+    tick(game, { right: true });
+    expect(game.player.x).toBeCloseTo(RUN_ACCELERATION * DT * DT, 12);
+  }
+});
+
+test("the dive screen needs overlap rather than exact contact on all four sides", () => {
+  const game = room();
+  game.player.size = 100;
+  game.player.setXY(0, 0);
+  const { left, right, top, bottom } = game.player.bounds();
+  const middleX = SCREEN.left + SCREEN.width / 2;
+  const middleY = SCREEN.top - SCREEN.height / 2;
+  for (const [x, y, dx, dy] of [
+    [SCREEN.left - right, middleY, 0.001, 0],
+    [SCREEN.left + SCREEN.width - left, middleY, -0.001, 0],
+    [middleX, SCREEN.top - bottom, 0, -0.001],
+    [middleX, SCREEN.top - SCREEN.height - top, 0, 0.001],
+  ] as const) {
+    game.player.setXY(x, y);
+    expect(game["touchesScreen"]()).toBe(false);
+    game.player.setXY(x + dx, y + dy);
+    expect(game["touchesScreen"]()).toBe(true);
+  }
+});
+
+test("escape requires upward jetpack input past the ceiling, not just exact contact or remaining speed", () => {
+  for (const [start, jump, escaped] of [[CEILING_Y - FLY_SPEED * DT, true, false], [CEILING_Y, false, false], [CEILING_Y, true, true]] as const) {
+    const game = room();
+    game.virus.visible = false;
+    game.cheat("jetpack");
+    game.player.setXY(180, start);
+    game.onGround = false;
+    game.vy = FLY_SPEED;
+    tick(game, { jump });
+    expect(game.events.some((event) => event.type === "escape")).toBe(escaped);
+    if (!escaped) expect(game.player.y).toBe(CEILING_Y);
+  }
+  const game = room();
+  game.virus.visible = false;
+  tick(game, { jump: true, jumpPressed: true });
+  expect(game.onGround).toBe(false);
+  expect(game.replay.at(-1)?.flying).toBe(false);
 });
 
 test("screen-changing cheats leave a running bonus round or escape intact and cannot stop a death", () => {
