@@ -51,7 +51,7 @@ export class Effects {
 
   shake(seconds: number, strength: number): void {
     this.shakeTime = Math.max(this.shakeTime, seconds);
-    this.shakeStrength = Math.max(this.shakeTime > 0 ? this.shakeStrength : 0, strength);
+    this.shakeStrength = Math.max(this.shakeStrength, strength);
   }
 
   /** Where to draw the stage this frame, in stage pixels. */
