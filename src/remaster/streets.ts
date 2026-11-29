@@ -273,12 +273,9 @@ export function driveTraffic(traffic: Traffic, others: readonly Car[], dt: numbe
   // Onto the new road once it's nearly at its lane, a little early so it swings round.
   const [lx, lz] = laneAt(turn, 0);
   const toLane = forward((traffic.along === "z" ? lz : lx) - position);
-  if (turning && toLane < 3 * LANE) {
-    Object.assign(traffic, { along: turn.along, line: turn.line, way: turn.way });
-    traffic.turn = null;
-  } else if (!turning && toCrossing < 0) {
-    traffic.turn = null;
-  }
+  const joinsTurn = turning && toLane < 3 * LANE;
+  if (joinsTurn) Object.assign(traffic, { along: turn.along, line: turn.line, way: turn.way });
+  if (joinsTurn || (!turning && toCrossing < 0)) traffic.turn = null;
   // Aim at a point down the lane, further the faster it goes.
   const ahead = Math.max(3 * METER, Math.abs(car.speed) * 0.6);
   const now = traffic.along === "z" ? car.z : car.x;

@@ -192,6 +192,7 @@ test("a driver chooses the next intersection on its own road and turns only afte
     driver.turn = { at: 1400, line: turning ? 1400 : 800, way: 1, along: turning ? "x" : "z" };
     driveTraffic(driver, [], DT, () => 0.1);
     expect(driver.turn === null).toBe(position === 1176.01 || position === 1400.01);
+    expect([driver.along, driver.line, driver.way]).toEqual(position === 1176.01 ? ["x", 1400, 1] : ["z", 800, 1]);
   }
 });
 
