@@ -54,6 +54,16 @@ describe("title screen", () => {
     expect(world.vars.time).toBe(-1);
   });
 
+  test("the title frame stops sound that starts after the green flag", () => {
+    const world = newWorld();
+    world.soundEvents.length = 0;
+    world.greenFlag();
+    world.playSound(world.sprite("title"), "music");
+    expect(soundsPlayed(world)).toEqual(["stop", "music"]);
+    world.step();
+    expect(soundsPlayed(world)).toEqual(["stop", "music", "stop"]);
+  });
+
   test("the Play button lights up under the pointer", () => {
     const world = newWorld();
     world.mouseMove(0, 20);
@@ -98,6 +108,18 @@ describe("title screen", () => {
     runUntil(world, () => world.vars.time === 0, 20);
   });
 
+  test("the first Play frame waits for the quiet broadcast before playing the laser", () => {
+    const world = newWorld();
+    world.soundEvents.length = 0;
+    world.keyDown("space");
+    world.step();
+    expect(soundsPlayed(world)).toEqual([]);
+    expect(world.vars.time).toBe(-1);
+    world.keyUp("space");
+    world.step();
+    expect(soundsPlayed(world)).toEqual(["laser"]);
+  });
+
   test("the quiet broadcast stops the music loop even when its current sound ends early", () => {
     const world = newWorld();
     startGame(world);
@@ -122,6 +144,18 @@ describe("title screen", () => {
 });
 
 describe("playing", () => {
+  test("the new clock cancels a queued game-over pose before it starts", () => {
+    const world = newWorld();
+    const monitor = world.sprite("monitor");
+    monitor.setXY(25, 90);
+    world.broadcast("start");
+    world.broadcast("lost");
+    world.step();
+    expect([monitor.x, monitor.y]).toEqual([25, 90]);
+    run(world, 30);
+    expect(world.vars.time).toBe(1);
+  });
+
   test("the timer ticks after 30 frames, then every 31, like Scratch's loop did", () => {
     const world = newWorld();
     startGame(world);
