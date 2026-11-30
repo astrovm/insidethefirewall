@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
 import { World } from "../src/engine/world.ts";
-import { createClassic } from "../src/game/classic.ts";
-import { newWorld, press, run, runUntil, soundsPlayed, startGame, touchPlayer } from "./support.ts";
+import { costumes, createClassic } from "../src/game/classic.ts";
+import { boundThreadStarts, newWorld, press, run, runUntil, soundsPlayed, startGame, touchPlayer } from "./support.ts";
 
 /** A world where every "pick random" gives the same share of its range. */
 function fixedWorld(share: number): World {
-  const world = new World(createClassic(), () => share);
+  const world = boundThreadStarts(new World(createClassic(), () => share));
   world.greenFlag();
   world.step();
   return world;
@@ -30,6 +30,17 @@ function holdR(world: World): void {
 }
 
 describe("title screen", () => {
+  test("the crouch costume uses sharp pixels while the title and HL3 bitmaps stay smooth", () => {
+    const world = newWorld();
+    expect(world.project.stage.name).toBe("stage");
+    expect(world.project.stage.smooth).toBe(true);
+    expect(world.sprite("player").costumes.find((costume) => costume.name === "crouch")?.smooth).toBe(false);
+    expect([world.sprite("title").currentCostume.name, world.sprite("title").currentCostume.smooth]).toEqual(["title", true]);
+    expect([world.sprite("hl3").currentCostume.name, world.sprite("hl3").currentCostume.smooth]).toEqual(["hl3", true]);
+    expect([costumes.virus[0]?.name, costumes.gameOver[0]?.name, costumes.pickup[0]?.name]).toEqual(["virus", "game-over", "pickup"]);
+    expect([world.sprite("play").x, world.sprite("play").y]).toEqual([-5, 20]);
+  });
+
   test("before the green flag, the monitors are hidden as saved", () => {
     expect(new World(createClassic()).monitors).toEqual({ health: false, time: false });
   });
@@ -41,6 +52,16 @@ describe("title screen", () => {
     expect(world.sprite("play").visible).toBe(true);
     expect(world.monitors).toEqual({ health: false, time: false });
     expect(world.vars.time).toBe(-1);
+  });
+
+  test("the title frame stops sound that starts after the green flag", () => {
+    const world = newWorld();
+    world.soundEvents.length = 0;
+    world.greenFlag();
+    world.playSound(world.sprite("title"), "music");
+    expect(soundsPlayed(world)).toEqual(["stop", "music"]);
+    world.step();
+    expect(soundsPlayed(world)).toEqual(["stop", "music", "stop"]);
   });
 
   test("the Play button lights up under the pointer", () => {
@@ -86,9 +107,55 @@ describe("title screen", () => {
     world.mouseDown(0, 20);
     runUntil(world, () => world.vars.time === 0, 20);
   });
+
+  test("the first Play frame waits for the quiet broadcast before playing the laser", () => {
+    const world = newWorld();
+    world.soundEvents.length = 0;
+    world.keyDown("space");
+    world.step();
+    expect(soundsPlayed(world)).toEqual([]);
+    expect(world.vars.time).toBe(-1);
+    world.keyUp("space");
+    world.step();
+    expect(soundsPlayed(world)).toEqual(["laser"]);
+  });
+
+  test("the quiet broadcast stops the music loop even when its current sound ends early", () => {
+    const world = newWorld();
+    startGame(world);
+    world.broadcast("shh");
+    world.step();
+    world.soundEvents.length = 0;
+    world.stopAllSounds();
+    run(world, 4);
+    expect(soundsPlayed(world)).toEqual(["stop"]);
+  });
+
+  test("a fresh start cancels a quiet script that was still queued", () => {
+    const world = newWorld();
+    world.broadcast("start");
+    world.broadcast("shh");
+    world.step();
+    world.soundEvents.length = 0;
+    world.stopAllSounds();
+    run(world, 4);
+    expect(soundsPlayed(world)).toEqual(["stop", "music"]);
+  });
 });
 
 describe("playing", () => {
+  test("the new clock cancels a queued game-over pose before it starts", () => {
+    const world = newWorld();
+    const monitor = world.sprite("monitor");
+    monitor.setXY(25, 90);
+    world.broadcast("start");
+    world.broadcast("lost");
+    world.step();
+    expect([monitor.x, monitor.y]).toEqual([25, 90]);
+    run(world, 30);
+    expect(world.vars.time).toBe(1);
+  });
+
   test("the timer ticks after 30 frames, then every 31, like Scratch's loop did", () => {
     const world = newWorld();
     startGame(world);
@@ -269,7 +336,7 @@ describe("health pickup", () => {
     runUntil(world, () => {
       world.sprite("virus").setXY(-1, 134);
       return pickup.visible;
-    });
+    }, 330);
     return { world, pickup, waited: world.tick - start };
   }
 
@@ -280,7 +347,7 @@ describe("health pickup", () => {
     const shown = runUntil(world, () => {
       world.sprite("virus").setXY(-1, 134);
       return !pickup.visible;
-    });
+    }, 90);
     expect(shown).toBe(60);
   });
 
@@ -394,6 +461,17 @@ describe("controls", () => {
     expect(player.currentCostume.name).toBe("crouch");
   });
 
+  test("walking left without crouching reaches the standing costume's fence", () => {
+    const world = newWorld();
+    startGame(world);
+    const player = world.sprite("player");
+    player.setXY(-240, -100);
+    world.keyDown("a");
+    world.step();
+    expect(player.x).toBe(-249);
+    expect(player.currentCostume.name).toBe("walk1");
+  });
+
   test("Space during a game jumps, it doesn't restart the game", () => {
     const world = newWorld();
     startGame(world);
@@ -417,6 +495,16 @@ describe("random spots", () => {
       startGame(world);
       expect([world.sprite("player").x, world.sprite("player").y]).toEqual([x, -100]);
     }
+  });
+
+  test("an enlarged player already touching the right edge faces back after spawning", () => {
+    const world = fixedWorld(0.99999);
+    const player = world.sprite("player");
+    player.size = 300;
+    player.setDirection(90);
+    startGame(world);
+    expect([player.x, player.y]).toEqual([205, -100]);
+    expect(player.direction).toBe(-90);
   });
 
   test("the penguin shows up from x -120, and bounces back in near the right edge", () => {
@@ -487,6 +575,20 @@ describe("game over details", () => {
       world.step();
     }
     expect(world.vars.health).toBe(0);
+  });
+
+  test("the lost screen centers the monitor and stops its clock, even after a later GLaDOS line", () => {
+    const world = newWorld();
+    const monitor = world.sprite("monitor");
+    monitor.setXY(50, 100);
+    monitor.setDirection(25);
+    gameOver(world);
+    expect([monitor.x, monitor.y, monitor.direction]).toEqual([0, 110, 90]);
+    const last = world.vars.time;
+    world.soundEvents.length = 0;
+    run(world, 210);
+    expect(world.vars.time).toBe(last);
+    expect(soundsPlayed(world)).toEqual(["glados"]);
   });
 
   test("the penguin sits next to the player, facing right", () => {

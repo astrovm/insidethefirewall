@@ -18,25 +18,28 @@ import {
   cellCoins,
   cellOf,
   cellRamp,
+  coinsNear,
   driveTraffic,
   grabs,
   ground,
   hitTraffic,
   LANE,
   rampHeight,
+  rampsNear,
   rampWall,
   roadX,
   roadZ,
   ROAD_HALF_WIDTH,
   spawnTraffic,
   TRAFFIC_HIT_POINTS,
+  visitNearbyCells,
 } from "../src/remaster/streets.ts";
 import { seeded } from "./support.ts";
 
 const DT = 1 / 120;
 const still: CarControls = { gas: false, brake: false, handbrake: false, steer: 0 };
 function drive(car: Car, seconds: number, controls: Partial<CarControls> = {}): void {
-  for (let t = 0; t < seconds; t += DT) driveCar(car, { ...still, ...controls }, DT, ground);
+  for (let t = 0; t < seconds; t += DT) driveCar(car, { ...still, ...controls }, DT);
 }
 
 describe("Homer's car on its springs", () => {
@@ -183,6 +186,23 @@ describe("crashes", () => {
 });
 
 describe("streets", () => {
+  test("terrain searches visit nine cells and finish when a position leaves the numeric world", () => {
+    const cells: Array<[number, number]> = [];
+    visitNearbyCells(-0.5, 600.5, (i, j) => cells.push([i, j]));
+    expect(cells).toEqual([
+      [-1, -1], [-1, 0], [-1, 1],
+      [0, -1], [0, 0], [0, 1],
+      [1, -1], [1, 0], [1, 1],
+    ]);
+    expect(ground(150, 1080)).toBeGreaterThan(0);
+    expect(coinsNear(0, 600).some((coin) => coin.id === "0,0,0")).toBe(true);
+    for (const [x, z] of [[-Infinity, 0], [0, Infinity], [NaN, 0], [Number.MAX_VALUE, 0], [0, -Number.MAX_VALUE]] as const) {
+      expect(ground(x, z)).toBe(0);
+      expect(rampsNear(x, z)).toEqual([]);
+      expect(coinsNear(x, z)).toEqual([]);
+    }
+  });
+
   test("roads run along the squares' edges", () => {
     expect(cellOf(roadX(0) - 1, 600)).toEqual([0, 0]);
     expect(cellOf(roadX(0) + 1, 600)).toEqual([1, 0]);
@@ -266,6 +286,44 @@ describe("traffic", () => {
 });
 
 describe("the engine's sound", () => {
+  test("exact shift and speed boundaries keep the right gear", () => {
+    expect(gearFor(1.2, 0, 0)).toBe(0);
+    expect(gearFor(76.8, 70, 1)).toBe(1);
+    expect(gearFor(114, 110, 2)).toBe(2);
+    expect(gearFor(119, 119, 1)).toBe(1);
+    expect(gearFor(20, 20, 2)).toBe(1);
+    expect(gearFor(0, 10, 1)).toBe(0);
+    expect(gearFor(0, -1, -0)).toBe(0);
+    expect(gearFor(0, 0, -0)).toBe(0);
+    expect(gearFor(130, 119, 1)).toBe(3);
+    expect(gearFor(80, NaN, 1)).toBe(2);
+    expect(gearPitch(3, 117)).toBeCloseTo(1.6, 9);
+    expect(gearPitch(2, 95.4)).toBeCloseTo(1.495, 9);
+  });
+
+  test("reverse, flight and a power slide change the engine pitch without a gear change", () => {
+    const motor = new Motor();
+    const car = parkedCar(0, 0);
+    expect(motor.update(car, false, 1)).toBeCloseTo(0.46, 9);
+    car.vz = 25 / 3.6 * 32;
+    car.speed = -1;
+    expect(motor.update(car, true, 1)).toBeCloseTo(0.81351852, 6);
+    expect(motor.gear).toBe(1);
+    car.speed = -2;
+    expect(motor.update(car, true, 1)).toBeCloseTo(0.935, 9);
+    expect(motor.gear).toBe(0);
+    car.vz = 60 / 3.6 * 32;
+    expect(motor.update(car, true, 1)).toBeCloseTo(1.37, 9);
+    car.speed = 20;
+    car.airborne = true;
+    expect(motor.update(car, true, 0.05)).toBeCloseTo(1.47, 9);
+    expect(motor.update(car, false, 0.05)).toBeCloseTo(1.37, 9);
+    expect(motor.update(car, false, 1)).toBeCloseTo(0.6, 9);
+    car.airborne = false;
+    car.skid = 0.4;
+    expect(motor.update(car, true, 1)).toBeCloseTo(1.15, 9);
+    expect(motor.gear).toBe(0);
+  });
   test("shifts up with speed, never down while speeding up", () => {
     // Homer's car: second gear from 64% of its 120 km/h, third from 95%.
     expect(gearFor(0, 0, 0)).toBe(0);

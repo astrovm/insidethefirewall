@@ -3,6 +3,8 @@
 // It's the pixel art's shape: a yellow blob with a bump on top, stubby arms,
 // seven black eyes with red pupils, and four legs that wiggle as it flies.
 
+import { joinRings, samples } from "./mesh-grid.ts";
+
 type Vec = [number, number, number];
 type Rgb = [number, number, number];
 
@@ -44,10 +46,10 @@ export function virusMesh(time: number): VirusMesh {
     leg(mesh, [across, 4.5, 0], 1.25, 0.6, 5.5, swing);
     ellipsoid(mesh, [across, 4.2, 0], [1.4, 0.9, 1.4], PUPIL, 8, 5);
   }
-  for (const [x, y] of EYES) {
-    // On the front of the body, or the bump on top.
-    const [cx, cy, cz, rx, ry, rz] = y > 15.5 ? [0, 16, -0.5, 3.4, 3.2, 3] : [...body.at, ...body.radii];
-    const [u, v] = [(x - cx) / rx, (y - cy) / ry];
+  for (const [eye, [x, y]] of EYES.entries()) {
+    // The first eye is on the bump. Both surfaces are centered across the body.
+    const [cy, cz, rx, ry, rz] = eye === 0 ? [16, -0.5, 3.4, 3.2, 3] : [body.at[1], body.at[2], ...body.radii];
+    const [u, v] = [x / rx, (y - cy) / ry];
     const z = cz + rz * Math.sqrt(Math.max(0.05, 1 - u * u - v * v));
     ellipsoid(mesh, [x, y, z - 0.4], [1.5, 1.5, 1.1], EYE, 8, 6);
     ellipsoid(mesh, [x + 0.35, y - 0.35, z + 0.55], [0.65, 0.65, 0.4], PUPIL, 6, 4);
@@ -58,9 +60,10 @@ export function virusMesh(time: number): VirusMesh {
 /** A smooth ball, stretched by `radii`, with `around` × `down` corners. */
 function ellipsoid(mesh: VirusMesh, [cx, cy, cz]: Vec, [rx, ry, rz]: Vec, color: Rgb, around: number, down: number): void {
   const first = mesh.positions.length;
-  for (let j = 0; j <= down; j++) {
+  const across = samples(around);
+  for (const j of samples(down + 1)) {
     const phi = (j / down) * Math.PI;
-    for (let i = 0; i < around; i++) {
+    for (const i of across) {
       const theta = (i / around) * Math.PI * 2;
       const unit: Vec = [Math.sin(phi) * Math.sin(theta), Math.cos(phi), Math.sin(phi) * Math.cos(theta)];
       mesh.positions.push([cx + unit[0] * rx, cy + unit[1] * ry, cz + unit[2] * rz]);
@@ -68,42 +71,34 @@ function ellipsoid(mesh: VirusMesh, [cx, cy, cz]: Vec, [rx, ry, rz]: Vec, color:
       mesh.colors.push(color);
     }
   }
-  band(mesh, first, around, down);
+  joinRings(mesh.triangles, first, around, down);
 }
 
 /** A leg hanging down from `top`, thinner toward its tip, swung `swing` radians forward and back. */
 function leg(mesh: VirusMesh, [tx, ty, tz]: Vec, thick: number, thin: number, length: number, swing: number): void {
   const first = mesh.positions.length;
   const [around, down] = [8, 4];
-  let tip: Vec = [tx, ty, tz];
-  for (let j = 0; j <= down; j++) {
+  const center = (along: number): Vec => {
+    const bend = swing * along * along;
+    return [tx, ty - Math.cos(bend) * length * along, tz + Math.sin(bend) * length * along];
+  };
+  const across = samples(around);
+  for (const j of samples(down + 1)) {
     const along = j / down;
     // It curls more toward the tip.
-    const bend = swing * along * along;
-    tip = [tx, ty - Math.cos(bend) * length * along, tz + Math.sin(bend) * length * along];
+    const [x, y, z] = center(along);
     const radius = thick + (thin - thick) * along;
-    for (let i = 0; i < around; i++) {
+    for (const i of across) {
       const theta = (i / around) * Math.PI * 2;
       const [ox, oz] = [Math.sin(theta), Math.cos(theta)];
-      mesh.positions.push([tip[0] + ox * radius, tip[1], tip[2] + oz * radius]);
+      mesh.positions.push([x + ox * radius, y, z + oz * radius]);
       mesh.normals.push([ox, 0, oz]);
       mesh.colors.push(BODY);
     }
   }
-  band(mesh, first, around, down);
+  joinRings(mesh.triangles, first, around, down);
   // A round tip.
-  ellipsoid(mesh, tip, [thin, thin, thin], BODY, 6, 4);
-}
-
-/** Triangles joining rings of `around` corners, `down` + 1 rings from `first`. */
-function band(mesh: VirusMesh, first: number, around: number, down: number): void {
-  for (let j = 0; j < down; j++) {
-    for (let i = 0; i < around; i++) {
-      const [a, b] = [first + j * around + i, first + j * around + ((i + 1) % around)];
-      const [c, d] = [a + around, b + around];
-      mesh.triangles.push(a, c, b, b, c, d);
-    }
-  }
+  ellipsoid(mesh, center(1), [thin, thin, thin], BODY, 6, 4);
 }
 
 function normalize([x, y, z]: Vec): Vec {

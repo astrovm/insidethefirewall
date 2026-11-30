@@ -6,7 +6,7 @@ export class Fader {
   /** 0 is clear, 1 is black. */
   value = 0;
   private change: (() => void) | null = null;
-  private direction: -1 | 0 | 1 = 0;
+  private fadingIn = false;
 
   get busy(): boolean {
     return this.change !== null;
@@ -16,26 +16,26 @@ export class Fader {
   to(change: () => void): void {
     if (this.change) return;
     this.change = change;
-    this.direction = 1;
   }
 
-  /** Starts black and fades in, for things that already happened. */
+  /** Starts black and fades in, replacing any queued change. */
   fadeIn(): void {
+    this.change = null;
     this.value = 1;
-    this.direction = -1;
+    this.fadingIn = true;
   }
 
   update(seconds: number): void {
-    if (this.direction > 0) {
+    const change = this.change;
+    if (change) {
       this.value = Math.min(1, this.value + seconds / FADE_OUT);
       if (this.value < 1) return;
-      const change = this.change;
       this.change = null;
-      this.direction = -1;
-      change?.();
-    } else if (this.direction < 0) {
+      this.fadingIn = true;
+      change();
+    } else if (this.fadingIn) {
       this.value = Math.max(0, this.value - seconds / FADE_IN);
-      if (this.value === 0) this.direction = 0;
+      if (this.value === 0) this.fadingIn = false;
     }
   }
 }

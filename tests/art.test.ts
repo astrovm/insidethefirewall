@@ -33,6 +33,7 @@ test("runs of a color become one rectangle, and empty pixels none", () => {
     ].join("\n"),
   );
   expect(toSvg(["k", "kkk", "kk"])).toContain('width="3" height="3" viewBox="0 0 3 3"');
+  expect(toSvg([" kk.r "])).toContain('<rect x="1" y="0" width="2" height="1" fill="#000008"/>');
 });
 
 test("the SVG files match the art, so they never drift apart", () => {

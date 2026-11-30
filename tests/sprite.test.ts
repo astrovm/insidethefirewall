@@ -177,6 +177,15 @@ describe("edges", () => {
     expect(sprite.direction).toBe(90);
     expect([sprite.x, sprite.y]).toEqual([0, -100]);
   });
+
+  test("an invalid sideways coordinate does not hide a real edge or bounce on a fake one", () => {
+    const middle = player({ x: NaN, y: 0, direction: -90 });
+    middle.ifOnEdgeBounce();
+    expect(middle.direction).toBe(-90);
+    const top = player({ x: NaN, y: 180, direction: 0 });
+    top.ifOnEdgeBounce();
+    expect(top.direction).toBe(180);
+  });
 });
 
 describe("touching", () => {
@@ -374,6 +383,19 @@ describe("pixel masks", () => {
     const sprite = masked();
     expect(sprite.isOpaqueAt(0.9, -2.6)).toBe(false);
     expect(sprite.isOpaqueAt(5.1, -2.1)).toBe(false);
+    expect(sprite.isOpaqueAt(1.1, -1.9)).toBe(false);
+    expect(sprite.isOpaqueAt(1.1, -5.1)).toBe(false);
+  });
+
+  test("collision scans finish with degenerate and non-finite bounds", () => {
+    const a = dot(box());
+    expect(a.isTouching(dot(box(), { y: -40 }))).toBe(false);
+    expect(a.isTouching(dot(box(), { x: 40 }))).toBe(false);
+    expect(a.isTouching(dot(box(), { x: Infinity }))).toBe(false);
+    expect(a.isTouching(dot(box(), { y: -Infinity }))).toBe(false);
+    expect(a.isTouching(dot(box(), { y: NaN }))).toBe(false);
+    const far = dot(box(), { x: 1e16 });
+    expect(far.isTouching(far)).toBe(false);
   });
 
   test("without a mask, the opaque area is a box that includes its top-left edge only", () => {
@@ -402,6 +424,28 @@ describe("pixel masks", () => {
     for (const [i, j] of pixels) rgba[(j * width + i) * 4 + 3] = 255;
     return rgba;
   };
+
+  test("antialias pixels outside measured costume bounds do not extend touching", () => {
+    for (const pixel of [[0, 1], [3, 1], [1, 0], [1, 3]] as [number, number][]) {
+      const costume = box({ width: 4, height: 4, centerX: 0, centerY: 0, opaque: { left: 1, top: 1, right: 2, bottom: 2 } });
+      applyMask(costume, rgbaWith(4, 4, [pixel]), 4, 4, 1);
+      const sprite = dot(costume);
+      const probe = dot(box({ width: 4, height: 4, centerX: 0, centerY: 0 }));
+      expect(sprite.isOpaqueAt(pixel[0], -pixel[1])).toBe(true);
+      expect(sprite.isTouching(probe)).toBe(false);
+    }
+  });
+
+  test("touching still checks a single overlapping column or row", () => {
+    for (const [pixel, probe] of [
+      [[1, 0], box({ x: 1, width: 1, height: 2, centerX: 0, centerY: 0 })],
+      [[0, 1], box({ y: 1, width: 2, height: 1, centerX: 0, centerY: 0 })],
+    ] satisfies [[number, number], Costume][]) {
+      const costume = box({ width: 2, height: 2, centerX: 0, centerY: 0, opaque: { left: 0, top: 0, right: 1, bottom: 1 } });
+      applyMask(costume, rgbaWith(2, 2, [pixel]), 2, 2, 1);
+      expect(dot(costume).isTouching(dot(probe))).toBe(true);
+    }
+  });
 
   test("a mask records its pixels and the opaque area in costume units", () => {
     const costume = box({ x: 1, y: 2, width: 3, height: 2 });

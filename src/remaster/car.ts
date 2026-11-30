@@ -147,9 +147,9 @@ export function carPoint(car: Car, across: number, along: number): [number, numb
 /** Moves the car `dt` seconds along, with these controls, on this floor. */
 export function driveCar(car: Car, controls: CarControls, dt: number, ground: Ground = flat): void {
   const dead = car.husk || car.wrecked >= 0;
-  const gas = controls.gas && !dead ? 1 : 0;
-  const brake = controls.brake && !dead ? 1 : 0;
-  const eBrake = controls.handbrake || dead ? 1 : 0;
+  const gas = controls.gas && !dead;
+  const brake = controls.brake && !dead;
+  const eBrake = controls.handbrake || dead;
   car.safe = Math.max(0, car.safe - dt);
   const [sin, cos] = [Math.sin(car.heading), Math.cos(car.heading)];
   // In meters: along where it points, and across to its right.
@@ -171,7 +171,7 @@ export function driveCar(car: Car, controls: CarControls, dt: number, ground: Gr
   const springs = suspension(car, ground, dt);
 
   let [forceAhead, forceAcross, torque] = [0, 0, 0];
-  let firstWheel = 0;
+  let firstWheelOverload = 0;
   let burnout = 0;
   for (const [i, wheel] of WHEELS.entries()) {
     // Only wheels on the floor push.
@@ -183,37 +183,36 @@ export function driveCar(car: Car, controls: CarControls, dt: number, ground: Gr
     const wheelSpeed = Math.hypot(wheelAhead, wheelAcross) || 1;
     if (wheel.drive) {
       // Gas: a burnout from a standstill pushes less.
-      if (gas > 0) {
+      if (gas) {
         if (ofTop < BURNOUT_RANGE) {
-          fa += GAS_SCALE * gas * MASS * 0.75;
-          burnout = Math.max(burnout, 1 - (0.5 * ofTop) / BURNOUT_RANGE);
-        } else fa += (car.grip === "normal" ? GAS_SCALE : SLIP_GAS_SCALE) * gas * MASS;
+          fa += GAS_SCALE * MASS * 0.75;
+          burnout = 1 - (0.5 * ofTop) / BURNOUT_RANGE;
+        } else fa += (car.grip === "normal" ? GAS_SCALE : SLIP_GAS_SCALE) * MASS;
       }
       // Brake: stops the car, then backs it up.
-      if (brake > 0) {
+      if (brake) {
         if (ahead < 0) {
-          fa -= GAS_SCALE * brake * MASS;
-          if (kmh < 50) burnout = Math.max(burnout, brake);
-        } else fa -= (gas > 0.1 ? GAS_SCALE * 0.75 : BRAKE_SCALE + 3) * brake * MASS;
+          fa -= GAS_SCALE * MASS;
+          if (kmh < 50) burnout = 1;
+        } else fa -= (gas ? GAS_SCALE * 0.75 : BRAKE_SCALE + 3) * MASS;
       }
       // The handbrake locks the rear wheels.
-      if (eBrake > 0 && !(speed < 0.5)) {
-        fa -= (wheelAhead / wheelSpeed) * eBrake * EBRAKE_SCALE * MASS;
-        fx -= (wheelAcross / wheelSpeed) * eBrake * EBRAKE_SCALE * MASS;
+      if (eBrake && speed >= 0.5) {
+        fa -= (wheelAhead / wheelSpeed) * EBRAKE_SCALE * MASS;
+        fx -= (wheelAcross / wheelSpeed) * EBRAKE_SCALE * MASS;
       }
     }
     // Each tire pushes back against sliding sideways, along its own direction.
     const turn = wheel.drive ? 0 : wheelTurn;
-    let sideways = (Math.cos(turn) * wheelAcross - Math.sin(turn) * wheelAhead) / wheelSpeed;
-    if (ofTop <= 0.15) sideways *= ofTop / 0.15;
+    const sideways = ((Math.cos(turn) * wheelAcross - Math.sin(turn) * wheelAhead) / wheelSpeed) * Math.min(1, ofTop / 0.15);
     let resistance = car.grip === "normal" ? NORMAL_STEERING : car.grip === "handbrake" ? SLIP_STEERING : SLIP_STEERING_NO_EBRAKE;
     if (car.grip === "slip") resistance *= wheel.drive ? 1 - SLIP_EFFECT_NO_EBRAKE : 1 + SLIP_EFFECT_NO_EBRAKE;
     // Flooring it while turning at speed loses some grip at the back.
-    if (wheel.drive && gas > 0 && ofTop > 0.7 && Math.abs(car.steer) > 0.1 && kmh > 90) resistance *= 1 - 0.2 * gas;
+    if (wheel.drive && gas && kmh > 90 && Math.abs(car.steer) > 0.1) resistance *= 0.8;
     // The handbrake grips more at the front and less at the back, to swing the back out.
-    if (ofTop > 0.02 && eBrake > 0.1) resistance *= wheel.drive ? 1 - EBRAKE_EFFECT : 1 + EBRAKE_EFFECT;
+    if (ofTop > 0.02 && eBrake) resistance *= wheel.drive ? 1 - EBRAKE_EFFECT : 1 + EBRAKE_EFFECT;
     fx -= MASS * sideways * resistance * 0.25;
-    if (i === 0) firstWheel = Math.hypot(fa, fx);
+    if (i === 0) firstWheelOverload = Math.max(0, Math.hypot(fa, fx) - MAX_TIRE_FORCE);
     forceAhead += fa;
     forceAcross += fx;
     torque += wheel.along * fx - wheel.across * fa;
@@ -222,9 +221,9 @@ export function driveCar(car: Car, controls: CarControls, dt: number, ground: Gr
 
   // Sliding starts when a tire is asked for more than it can give, or with the handbrake.
   if (car.grip === "normal") {
-    if (eBrake > 0.1 && ofTop > 0.05) car.grip = "handbrake";
-    else if (firstWheel > MAX_TIRE_FORCE) car.grip = "slip";
-  } else if ((speed > 0 && ahead / speed > COS_15 && Math.abs(car.steer) < 0.1) || speed < 1 || gas === 0) {
+    if (eBrake && ofTop > 0.05) car.grip = "handbrake";
+    else if (firstWheelOverload) car.grip = "slip";
+  } else if (speed < 1 || !gas || (ahead / speed > COS_15 && Math.abs(car.steer) < 0.1)) {
     car.grip = "normal";
   }
 
@@ -232,17 +231,17 @@ export function driveCar(car: Car, controls: CarControls, dt: number, ground: Gr
   let fx = forceAhead * sin + forceAcross * cos;
   let fz = forceAhead * cos - forceAcross * sin;
   if (speed > 1) {
-    const drag = speed * speed * 0.5 * DRAG * (gas === 0 && kmh > 50 && brake === 0 ? 0.25 : 1);
+    const drag = speed * speed * 0.5 * DRAG * (!gas && kmh > 50 && !brake ? 0.25 : 1);
     [fx, fz] = [fx - (vx / speed) * drag, fz - (vz / speed) * drag];
   }
-  if (speed > 0.05 && gas === 0 && !car.airborne) {
+  if (speed > 0.05 && !gas && !car.airborne) {
     [fx, fz] = [fx - (vx / speed) * ROLLING_FRICTION * MASS, fz - (vz / speed) * ROLLING_FRICTION * MASS];
   }
 
   let [nvx, nvz] = [vx + (fx / MASS) * dt, vz + (fz / MASS) * dt];
   car.spin += (torque / INERTIA) * dt;
   // Barely moving and nothing pressed: it settles.
-  if (speed < 2 && gas < 0.1 && brake < 0.1 && !car.airborne) {
+  if (speed < 2 && !gas && !brake && !car.airborne) {
     if (speed < 0.05) [nvx, nvz, car.spin] = [0, 0, 0];
     else [nvx, nvz, car.spin] = [nvx * 0.6, nvz * 0.6, car.spin * 0.1];
   }
@@ -257,8 +256,8 @@ export function driveCar(car: Car, controls: CarControls, dt: number, ground: Gr
   car.x += car.vx * dt;
   car.z += car.vz * dt;
   car.speed = car.vx * Math.sin(car.heading) + car.vz * Math.cos(car.heading);
-  car.wheelTurn += (car.airborne && gas > 0 ? TOP_SPEED : ahead) / WHEEL_RADIUS * dt;
-  car.gas = gas > 0;
+  car.wheelTurn += (car.airborne && gas ? TOP_SPEED : ahead) / WHEEL_RADIUS * dt;
+  car.gas = gas;
   car.burnout = burnout > 0;
   car.skid = car.airborne ? 0 : skidLevel(car, ofTop, ahead, across, speed, brake, eBrake, burnout);
   if (car.wrecked >= 0) car.wrecked += dt;
@@ -293,7 +292,8 @@ function suspension(car: Car, ground: Ground, dt: number): number[] {
     if (above >= hang) return 0;
     // Pushes harder near the bottom of its travel. Damps sinking more than rising, as in the game.
     const spring = load - SPRING * above * (above < -TRAVEL * 0.75 ? 3 : 1);
-    const damper = -DAMPER * rate * (rate < 0 ? 1 : 0.3);
+    const damping = -DAMPER * rate;
+    const damper = Math.max(0, damping) + Math.min(0, damping) * 0.3;
     const force = Math.max(1e-6, spring + damper);
     lift += force;
     pitchTorque += force * wheel.along;
@@ -316,14 +316,13 @@ function suspension(car: Car, ground: Ground, dt: number): number[] {
 }
 
 /** How hard the tires skid, as the game works it out for skid marks and their sound. */
-function skidLevel(car: Car, ofTop: number, ahead: number, across: number, speed: number, brake: number, eBrake: number, burnout: number): number {
+function skidLevel(car: Car, ofTop: number, ahead: number, across: number, speed: number, brake: boolean, eBrake: boolean, burnout: number): number {
   let skid = 0;
   if (car.grip !== "normal") {
     skid = speed > 0 ? Math.abs(across) / speed : 0;
-    skid = Math.max(skid, eBrake * 0.5);
   }
-  if (brake > 0.05 && ofTop > 0.07 && ahead > 0 && ofTop < 0.5) skid = 1;
-  if (eBrake > 0.85 && ofTop > 0.07) skid = Math.max(skid, eBrake * 0.5);
+  if (brake && ofTop > 0.07 && ahead > 0 && ofTop < 0.5) skid = 1;
+  if (eBrake && (car.grip !== "normal" || ofTop > 0.07)) skid = Math.max(skid, 0.5);
   skid = Math.max(skid, burnout);
   return skid > 0 ? Math.max(0.5, Math.min(1, skid)) : 0;
 }
@@ -387,20 +386,33 @@ export function crashIntoRound(car: Car, x: number, z: number, r: number): Crash
   const [dx, dz] = [x - car.x, z - car.z];
   const along = dx * sin + dz * cos + CENTER_AHEAD;
   const across = dx * cos - dz * sin;
-  const [ca, cl] = [Math.max(-HALF_WIDTH, Math.min(HALF_WIDTH, across)), Math.max(-HALF_LENGTH, Math.min(HALF_LENGTH, along))];
-  const [px, pz] = carPoint(car, ca, cl - CENTER_AHEAD);
+  let [ca, cl] = [Math.max(-HALF_WIDTH, Math.min(HALF_WIDTH, across)), Math.max(-HALF_LENGTH, Math.min(HALF_LENGTH, along))];
+  let [px, pz] = carPoint(car, ca, cl - CENTER_AHEAD);
   let [nx, nz] = [px - x, pz - z];
   let distance = Math.hypot(nx, nz);
   if (distance >= r) return null;
-  if (distance < 1e-6) {
-    // Its middle is inside the car: out the nearest side.
-    const sideways = HALF_WIDTH - Math.abs(across) < HALF_LENGTH - Math.abs(along);
-    [nx, nz] = sideways ? [-Math.sign(across || 1) * cos, Math.sign(across || 1) * sin] : [-Math.sign(along || 1) * sin, -Math.sign(along || 1) * cos];
-    distance = 0;
+  const insideBody = ca === across && cl === along;
+  if (insideBody || distance < 1e-6) {
+    // Keep the face normal for nearly coincident points. Move the whole face only when the center is inside.
+    const [toSide, toEnd] = [HALF_WIDTH - Math.abs(across), HALF_LENGTH - Math.abs(along)];
+    if (toSide < toEnd) {
+      const na = across < 0 ? 1 : -1;
+      ca = -na * HALF_WIDTH;
+      [nx, nz] = [na * cos, -na * sin];
+      distance = insideBody ? -toSide : 0;
+    } else {
+      // An end can only be nearest away from the center of this long body.
+      const nl = -Math.sign(along);
+      cl = -nl * HALF_LENGTH;
+      [nx, nz] = [nl * sin, nl * cos];
+      distance = insideBody ? -toEnd : 0;
+    }
   } else [nx, nz] = [nx / distance, nz / distance];
   const push = r - distance;
   car.x += nx * push;
   car.z += nz * push;
+  // An embedded prop first touches the face where we moved it, on the prop's surface.
+  if (insideBody) [px, pz] = carPoint(car, ca, cl - CENTER_AHEAD);
   const impulse = bounce(car, null, px, pz, nx, nz);
   return { impulse, x: px, z: pz };
 }
@@ -408,7 +420,7 @@ export function crashIntoRound(car: Car, x: number, z: number, r: number): Crash
 /** Pushes the car out of a box, `half` wide and long, turned to `heading`. Returns the crash, if they touched. */
 export function crashIntoBox(car: Car, box: { x: number; z: number; heading: number; halfWidth: number; halfLength: number }): Crash | null {
   const other = { x: box.x, z: box.z, heading: box.heading, halfWidth: box.halfWidth, halfLength: box.halfLength };
-  const hit = overlap(boxOf(car), other);
+  const hit = overlap(boxOf(car), other, true);
   if (!hit) return null;
   car.x += hit.nx * hit.depth;
   car.z += hit.nz * hit.depth;
@@ -461,7 +473,7 @@ function inside(box: Box, [x, z]: [number, number]): boolean {
  * Whether two boxes overlap, by their sides: the way to push `a` out of `b`
  * the shortest, how far, and where they touch.
  */
-function overlap(a: Box, b: Box): { nx: number; nz: number; depth: number; x: number; z: number } | null {
+function overlap(a: Box, b: Box, separateContained = false): { nx: number; nz: number; depth: number; x: number; z: number } | null {
   const [ca, cb] = [boxCorners(a), boxCorners(b)];
   let best: { nx: number; nz: number; depth: number } | null = null;
   for (const heading of [a.heading, b.heading]) {
@@ -469,12 +481,15 @@ function overlap(a: Box, b: Box): { nx: number; nz: number; depth: number; x: nu
       const project = (corners: [number, number][]) => corners.map(([x, z]) => x * nx + z * nz);
       const [pa, pb] = [project(ca), project(cb)];
       const [minA, maxA, minB, maxB] = [Math.min(...pa), Math.max(...pa), Math.min(...pb), Math.max(...pb)];
-      const depth = Math.min(maxA, maxB) - Math.max(minA, minB);
+      // A stationary barrier needs a full push out of containment. Two cars keep the original overlap depth.
+      const depth = separateContained
+        ? Math.min(maxA - minB, maxB - minA)
+        : Math.min(maxA, maxB) - Math.max(minA, minB);
       if (depth <= 0) return null;
       if (!best || depth < best.depth) {
         // Point it from b to a.
-        const side = (a.x - b.x) * nx + (a.z - b.z) * nz < 0 ? -1 : 1;
-        best = { nx: nx * side, nz: nz * side, depth };
+        const [outX, outZ] = (a.x - b.x) * nx + (a.z - b.z) * nz < 0 ? [-nx, -nz] : [nx, nz];
+        best = { nx: outX, nz: outZ, depth };
       }
     }
   }
@@ -492,20 +507,22 @@ function overlap(a: Box, b: Box): { nx: number; nz: number; depth: number; x: nu
  */
 function bounce(a: Car, b: Car | null, x: number, z: number, nx: number, nz: number): number {
   // In meters, from each center of mass to where they touch.
-  const [ax, az] = [(x - a.x) / METER, (z - a.z) / METER];
-  const [bx, bz] = b ? [(x - b.x) / METER, (z - b.z) / METER] : [0, 0];
+  const contactArm = (car: Car) => [(x - car.x) / METER, (z - car.z) / METER] as const;
+  const aArm = contactArm(a);
+  const [ax, az] = aArm;
+  const [bx, bz] = b ? contactArm(b) : aArm;
   const pointVelocity = (car: Car | null, rx: number, rz: number): [number, number] =>
     car ? [car.vx / METER + car.spin * rz, car.vz / METER - car.spin * rx] : [0, 0];
   const [va, vb] = [pointVelocity(a, ax, az), pointVelocity(b, bx, bz)];
   const [rvx, rvz] = [va[0] - vb[0], va[1] - vb[1]];
-  const closing = rvx * nx + rvz * nz;
-  if (closing >= 0) return 0;
+  const approach = -(rvx * nx + rvz * nz);
+  if (approach <= 0) return 0;
   const turnA = az * nx - ax * nz;
   const turnB = bz * nx - bx * nz;
   const weight = 1 / MASS + (turnA * turnA) / INERTIA + (b ? 1 / MASS + (turnB * turnB) / INERTIA : 0);
-  const j = (-(1 + RESTITUTION) * closing) / weight;
+  const j = ((1 + RESTITUTION) * approach) / weight;
   // Scraping along each other.
-  let [tx, tz] = [rvx - closing * nx, rvz - closing * nz];
+  let [tx, tz] = [rvx + approach * nx, rvz + approach * nz];
   const slide = Math.hypot(tx, tz);
   let jt = 0;
   if (slide > 1e-6) {

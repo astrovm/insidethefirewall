@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import fc from "fast-check";
-import { bindKey, canBind, defaultKeys, keyLabel, MOVES, moveForKey, type Keys } from "../src/input.ts";
+import { bindKey, canBind, defaultKeys, keyLabel, MOVES, moveForKey, scratchKey, type Keys } from "../src/input.ts";
 
 test("a new key replaces the move's keys, and the move it came from loses it", () => {
   const keys = bindKey(defaultKeys, "jump", "a");
@@ -16,6 +16,12 @@ test("a move left with no keys gets the old key of the move that took its key", 
   const keys: Keys = { left: ["j"], right: ["l"], down: ["k"], jump: ["i"] };
   expect(bindKey(keys, "jump", "J")).toEqual({ left: ["i"], right: ["l"], down: ["k"], jump: ["j"] });
   expect(bindKey(keys, "jump", "i")).toEqual(keys);
+  expect(bindKey(defaultKeys, "jump", "w").jump).toEqual(["w"]);
+  expect(bindKey({ ...defaultKeys, left: ["j"] }, "jump", "j").left).toEqual(["w"]);
+});
+
+test("classic Scratch scripts receive the arrow names for every DOM direction", () => {
+  expect(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].map(scratchKey)).toEqual(["up arrow", "down arrow", "left arrow", "right arrow"]);
 });
 
 test("every move keeps a key and no key does two moves, whatever gets bound", () => {

@@ -144,7 +144,10 @@ export function moveBall(ball: Ball, dt: number, floor: Floor, shapes: readonly 
 /** Whether a ball at `x`, `z` would be in a ramp's wall: floor higher than it rolls up, round its middle and edges. */
 function inWall(ball: Ball, x: number, z: number, floor: Floor): boolean {
   const edge = ball.r * 0.7;
-  return [[0, 0], [edge, 0], [-edge, 0], [0, edge], [0, -edge]].some(([dx, dz]) => floor(x + dx!, z + dz!, ball.y) > ball.y + STEP);
+  // Adding a zero offset gives +0 for the center coordinate even if it was -0.
+  const [cx, cz] = [x + 0, z + 0];
+  const tooHigh = (px: number, pz: number) => floor(px, pz, ball.y) > ball.y + STEP;
+  return tooHigh(cx, cz) || tooHigh(x + edge, cz) || tooHigh(x - edge, cz) || tooHigh(cx, z + edge) || tooHigh(cx, z - edge);
 }
 
 /** Whether a ball is stuck in a ramp's wall or the side of a shape, so it can't be pushed there. */

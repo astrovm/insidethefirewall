@@ -1,0 +1,213 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`a physics tick preserves the sedan's tuned response to controls and terrain 1`] = `
+"parked (normal)
+  movement x/y/z: 9, 0, -14 | velocity x/y/z: 0, 0, 0
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 0, 0, 0
+  pitch and roll with rates: 0, 0, 0, 0 | wheels: 0, 0, 0, 0
+pull away (normal, gas, burnout)
+  movement x/y/z: 9, 0, -13.985 | velocity x/y/z: 0, 0, 1.8
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 1.8, 1, 0
+  pitch and roll with rates: 0, 0.011035723, 0, 0 | wheels: 0, 0, 0, 0
+burnout tapers while pulling away (normal, gas, burnout)
+  movement x/y/z: 9, 0, -13.676690731 | velocity x/y/z: 0, 0, 38.797112266
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 38.797112266, 0.807291667, 0.026041667
+  pitch and roll with rates: 0, 0.011018018, 0, 0 | wheels: 0, 0, 0, 0
+burnout ends at 10.8 km/h (normal, gas)
+  movement x/y/z: 9, 0, -13.180162 | velocity x/y/z: 0, 0, 98.38056
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 98.38056, 0, 0.067567568
+  pitch and roll with rates: 0, 0.014595112, 0, 0 | wheels: 0, 0, 0, 0
+reverse from rest (slip)
+  movement x/y/z: 9, 0, -14.048888889 | velocity x/y/z: 0, 0, -5.866666667
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: -5.866666667, 0, 0
+  pitch and roll with rates: 0, -0.035968283, 0, 0 | wheels: 0, 0, 0, 0
+reverse slowly with inside wheel unloaded (normal, burnout)
+  movement x/y/z: 9.000385958, -0.017777778, -14.505492274 | velocity x/y/z: 0.046314902, -2.133333333, -60.659072917
+  heading/spin/steer: 0.000106824, 0.012818895, -0.027934912 | speed/skid/wheel turns: -60.659067623, 1, -0.04222973
+  pitch and roll with rates: 0, -0.004040748, 0.000892157, 0.108335889 | wheels: -4.702411348, 0, -9.110921986, 0
+reverse at 50 km/h (normal)
+  movement x/y/z: 8.997779544, 0, -17.715787037 | velocity x/y/z: -0.266454722, 0, -445.894444444
+  heading/spin/steer: -0.00002787, -0.00334437, 0.040178571 | speed/skid/wheel turns: -445.894436845, 0, -0.312812813
+  pitch and roll with rates: 0, -0.008889888, 0, -0.007347097 | wheels: 0, 0, 0, 0
+reverse fast (normal)
+  movement x/y/z: 9.100428549, 0, -18.177827705 | velocity x/y/z: 12.05142593, 0, -501.339324597
+  heading/spin/steer: -0.003016502, -0.361980231, -0.154399117 | speed/skid/wheel turns: -501.373396779, 0, -0.351914414
+  pitch and roll with rates: 0, -0.008211342, 0, 0.001417994 | wheels: 0, 0, 0, 0
+accelerator and brake together (normal, gas)
+  movement x/y/z: 9.278363679, 0, -11.086180009 | velocity x/y/z: 33.403641486, 0, 349.658398928
+  heading/spin/steer: 0.205224335, 0.62692018, -0.034413043 | speed/skid/wheel turns: 349.128140713, 1, 0.245624565
+  pitch and roll with rates: 0, 0.002093154, 0, 0.093850944 | wheels: 0, 0, 0, 0
+coast diagonally below drag speed (normal)
+  movement x/y/z: 9.059204297, 0, -13.877476682 | velocity x/y/z: 7.104515595, 0, 14.702798211
+  heading/spin/steer: 0.200367732, 0.04412779, 0 | speed/skid/wheel turns: 15.822655752, 0, 0.018922928
+  pitch and roll with rates: 0, -0.067836135, 0, -0.075886833 | wheels: 0, 0, 0, 0
+settle at the friction threshold (normal)
+  movement x/y/z: 9.000091719, 0, -13.992 | velocity x/y/z: 0.011006252, 0, 0.96
+  heading/spin/steer: 0.000329939, 0.03959268, 0 | speed/skid/wheel turns: 0.960003579, 0, 0.001126126
+  pitch and roll with rates: 0, -0.003923813, 0, 0.000303481 | wheels: 0, 0, 0, 0
+coast at the drag threshold (normal)
+  movement x/y/z: 9, 0, -13.842666667 | velocity x/y/z: 0, 0, 18.88
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 18.88, 0, 0.022522523
+  pitch and roll with rates: 0, -0.080438159, 0, 0 | wheels: 0, 0, 0, 0
+coast at the settle threshold (normal)
+  movement x/y/z: 9, 0, -13.471183111 | velocity x/y/z: 0, 0, 63.458026667
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 63.458026667, 0, 0.045045045
+  pitch and roll with rates: 0, -0.003322815, 0, 0 | wheels: 0, 0, 0, 0
+coast at 50 km/h (normal)
+  movement x/y/z: 9, 0, -10.304212963 | velocity x/y/z: 0, 0, 443.494444444
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 443.494444444, 0, 0.312812813
+  pitch and roll with rates: 0, -0.005824409, 0, 0 | wheels: 0, 0, 0, 0
+coast fast with lighter drag (slip)
+  movement x/y/z: 6.494456254, 0, -9.113859578 | velocity x/y/z: -300.665249494, 0, 586.336850637
+  heading/spin/steer: 0.608867863, 1.0641436, 0.144444444 | speed/skid/wheel turns: 309.00758236, 0.886607178, 0.221365271
+  pitch and roll with rates: 0, -0.002203849, 0, 0.652733069 | wheels: 0, 0, 0, 0
+straight at highway speed (normal, gas)
+  movement x/y/z: 9, 0, -6.826334115 | velocity x/y/z: 0, 0, 860.83990625
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 860.83990625, 0, 0.605292793
+  pitch and roll with rates: 0, 0.005149429, 0, 0 | wheels: 0, 0, 0, 0
+turning just at the power-slide steering limit (slip, gas)
+  movement x/y/z: 9.088144003, 0, -6.695831765 | velocity x/y/z: 10.577280331, 0, 876.500188232
+  heading/spin/steer: 0.399579476, -0.050462896, 0.1 | speed/skid/wheel turns: 811.568488463, 0.5, 0.570476967
+  pitch and roll with rates: 0, 0.005489946, 0, 0.306209869 | wheels: 0, 0, 0, 0
+coast around a sharp turn above 90 km/h (normal)
+  movement x/y/z: 8.71870609, 0, -6.713961547 | velocity x/y/z: -33.755269181, 0, 874.324614418
+  heading/spin/steer: 0.389083608, -1.30996706, 0.305555556 | speed/skid/wheel turns: 796.170287072, 0, 0.558143193
+  pitch and roll with rates: 0, -0.005201945, 0, 0.346521568 | wheels: 0, 0, 0, 0
+sharp, fast power turn (normal, gas)
+  movement x/y/z: 8.720022574, 0, -6.698463076 | velocity x/y/z: -33.597291138, 0, 876.184430889
+  heading/spin/steer: 0.389262291, -1.288525126, 0.305555556 | speed/skid/wheel turns: 797.886066394, 0, 0.558143193
+  pitch and roll with rates: 0, 0.005677586, 0, 0.330563684 | wheels: 0, 0, 0, 0
+sharp turn at 90 km/h (slip, gas)
+  movement x/y/z: 9.097291453, 0, -7.364003411 | velocity x/y/z: 11.674974309, 0, 796.319590661
+  heading/spin/steer: 0.399704129, -0.035504543, 0.305555556 | speed/skid/wheel turns: 738.093899032, 0.5, 0.518615425
+  pitch and roll with rates: 0, 0.007090867, 0, 0.336027087 | wheels: 0, 0, 0, 0
+sharp turn below 90 km/h (slip, gas)
+  movement x/y/z: 9.097291453, 0, -7.613175481 | velocity x/y/z: 11.674974309, 0, 766.418942224
+  heading/spin/steer: 0.399704129, -0.035504543, 0.305555556 | speed/skid/wheel turns: 710.550134184, 0.5, 0.499167346
+  pitch and roll with rates: 0, 0.007651904, 0, 0.334960286 | wheels: 0, 0, 0, 0
+recover from a slide (normal, gas)
+  movement x/y/z: 8.354728355, 0, -10.229170938 | velocity x/y/z: -77.432597456, 0, 452.499487403
+  heading/spin/steer: 0.005614564, 0.67374763, 0 | speed/skid/wheel turns: 452.05760732, 0, 0.316722973
+  pitch and roll with rates: 0, 0.01532425, 0, 0.07079235 | wheels: 0, 0, 0, 0
+sliding at the angle for recovery (slip, gas)
+  movement x/y/z: 10.074744292, 0, -9.858833089 | velocity x/y/z: 128.969315035, 0, 496.940029269
+  heading/spin/steer: 0.000089706, 0.010764768, 0 | speed/skid/wheel turns: 496.951596643, 0.5, 0.348072072
+  pitch and roll with rates: 0, 0.014709572, 0, -0.099137188 | wheels: 0, 0, 0, 0
+sliding right at the straightening threshold (slip, gas)
+  movement x/y/z: 9.003343686, 0, -10.229115126 | velocity x/y/z: 0.401242331, 0, 452.506184896
+  heading/spin/steer: 0.000041968, 0.005036138, 0.1 | speed/skid/wheel turns: 452.506201337, 0, 0.316722973
+  pitch and roll with rates: 0, 0.015365312, 0, 0.011063667 | wheels: 0, 0, 0, 0
+sliding at 1 m/s under power (slip, gas, burnout)
+  movement x/y/z: 9.244444444, 0, -13.985 | velocity x/y/z: 29.333333333, 0, 1.8
+  heading/spin/steer: 0.000069294, 0.008315278, 0 | speed/skid/wheel turns: 1.802032619, 1, 0
+  pitch and roll with rates: 0, 0.011035723, 0, -0.073529412 | wheels: 0, 0, 0, 0
+sliding below 1 m/s under power (normal, gas, burnout)
+  movement x/y/z: 9.221527778, 0, -13.985 | velocity x/y/z: 26.583333333, 0, 1.8
+  heading/spin/steer: 0.000062798, 0.007535721, 0 | speed/skid/wheel turns: 1.801669368, 0.848958333, 0
+  pitch and roll with rates: 0, 0.011035723, 0, -0.066636029 | wheels: 0, 0, 0, 0
+accelerate while sliding sideways (slip, gas)
+  movement x/y/z: 6.107160001, 0, -12.459958415 | velocity x/y/z: -347.140799893, 0, 184.804990244
+  heading/spin/steer: 0.589666761, -1.239988702, -0.257482137 | speed/skid/wheel turns: -39.44323717, 0.993465975, -0.032698144
+  pitch and roll with rates: 0, 0.018228709, 0, 0.373524237 | wheels: 0, 0, 0, 0
+recover a slide by lifting off (normal)
+  movement x/y/z: 7.383864193, 0, -9.005883978 | velocity x/y/z: -193.936296789, 0, 599.293922691
+  heading/spin/steer: 0.000059041, 0.007084861, 0.444444444 | speed/skid/wheel turns: 599.282471549, 0, 0.422297297
+  pitch and roll with rates: 0, -0.00432893, 0, 0.167197699 | wheels: 0, 0, 0, 0
+brake with no forward movement (slip)
+  movement x/y/z: 10.866679145, 0, -14.048888889 | velocity x/y/z: 224.001497396, 0, -5.866666667
+  heading/spin/steer: 0.001242062, 0.149047441, 0 | speed/skid/wheel turns: -5.588438463, 1, 0
+  pitch and roll with rates: 0, -0.035968283, 0, -0.716870476 | wheels: 0, 0, 0, 0
+brake with only the front wheels down and no forward movement (normal)
+  movement x/y/z: 10.972234701, -0.012104019, -14 | velocity x/y/z: 236.668164063, -1.45248227, 0
+  heading/spin/steer: -0.001324866, -0.158983937, 0 | speed/skid/wheel turns: -0.313553546, 0, 0
+  pitch and roll with rates: 0.000322068, 0.038648163, 0, -0.36760577 | wheels: -4.702411348, -4.702411348, 0, 0
+brake at the low skid cutoff (slip)
+  movement x/y/z: 9, 0, -13.431209111 | velocity x/y/z: 0, 0, 68.254906667
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 68.254906667, 0, 0.052552553
+  pitch and roll with rates: 0, -0.039310226, 0, 0 | wheels: 0, 0, 0, 0
+brake at the skid cutoff (slip)
+  movement x/y/z: 9, 0, -9.613888889 | velocity x/y/z: 0, 0, 526.333333333
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 526.333333333, 0, 0.375375375
+  pitch and roll with rates: 0, -0.042916701, 0, 0 | wheels: 0, 0, 0, 0
+handbrake at the lock speed (normal)
+  movement x/y/z: 9.056666667, 0, -14 | velocity x/y/z: 6.8, 0, 0
+  heading/spin/steer: 0.000044845, 0.005381397, 0 | speed/skid/wheel turns: 0.000304946, 0, 0
+  pitch and roll with rates: 0, 0, 0, -0.253676471 | wheels: 0, 0, 0, 0
+handbrake below the lock speed (normal)
+  movement x/y/z: 9.060458333, 0, -14 | velocity x/y/z: 7.255, 0, 0
+  heading/spin/steer: 0.000011644, 0.00139732, 0 | speed/skid/wheel turns: 0.00008448, 0, 0
+  pitch and roll with rates: 0, 0, 0, -0.213556985 | wheels: 0, 0, 0, 0
+handbrake at the grip adjustment cutoff (normal)
+  movement x/y/z: 9.079111111, 0, -14 | velocity x/y/z: 9.493333333, 0, 0
+  heading/spin/steer: 0.000048985, 0.005878222, 0 | speed/skid/wheel turns: 0.000465033, 0, 0
+  pitch and roll with rates: 0, 0, 0, -0.326470588 | wheels: 0, 0, 0, 0
+handbrake at the slide speed (normal)
+  movement x/y/z: 9, 0, -13.74403 | velocity x/y/z: 0, 0, 30.7164
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 30.7164, 0, 0.037537538
+  pitch and roll with rates: 0, -0.138663451, 0, 0 | wheels: 0, 0, 0, 0
+handbrake at the skid speed (handbrake)
+  movement x/y/z: 9, 0, -13.395653556 | velocity x/y/z: 0, 0, 72.521573333
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 72.521573333, 0.5, 0.052552553
+  pitch and roll with rates: 0, -0.013151476, 0, 0 | wheels: 0, 0, 0, 0
+handbrake at the skid speed while coming out of a slide (normal)
+  movement x/y/z: 9, 0, -13.395653556 | velocity x/y/z: 0, 0, 72.521573333
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 72.521573333, 0, 0.052552553
+  pitch and roll with rates: 0, -0.013151476, 0, 0 | wheels: 0, 0, 0, 0
+handbrake above the skid speed while coming out of a slide (normal)
+  movement x/y/z: 9, 0, -13.392876655 | velocity x/y/z: 0, 0, 72.854801432
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 72.854801432, 0.5, 0.052787162
+  pitch and roll with rates: 0, -0.013152121, 0, 0 | wheels: 0, 0, 0, 0
+handbrake above the skid speed (handbrake)
+  movement x/y/z: 9.169043388, 0, -13.452329743 | velocity x/y/z: 20.285206501, 0, 65.720430837
+  heading/spin/steer: -0.29840892, 0.190929619, 0 | speed/skid/wheel turns: 56.852100696, 0.629186688, 0.041243657
+  pitch and roll with rates: 0, -0.01108815, 0, -0.238095301 | wheels: 0, 0, 0, 0
+power through a handbrake turn (handbrake, gas)
+  movement x/y/z: 12.53018592, 0, -12.033341655 | velocity x/y/z: 423.622310451, 0, 235.999001427
+  heading/spin/steer: -0.389872437, 1.215307599, 0.045724737 | speed/skid/wheel turns: 57.28274561, 0.995069172, 0.034987731
+  pitch and roll with rates: 0, 0.016508271, 0, -0.458903858 | wheels: 0, 0, 0, 0
+airborne coasting with a lean (normal, airborne)
+  movement x/y/z: 10.332276492, 90.864444444, -11.168912455 | velocity x/y/z: 159.873179014, -16.266666667, 339.730505405
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 339.730505405, 0, 0.239301802
+  pitch and roll with rates: 0.201638889, 0.196666667, -0.152479167, -0.2975 | wheels: 76.777588652, 68.041588652, 93.425078014, 84.689078014
+airborne with gas and wheels spinning (normal, gas, airborne)
+  movement x/y/z: 8.417312282, 91.464444444, -9.671462665 | velocity x/y/z: -69.922526185, 55.733333333, 519.424480234
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 519.424480234, 0, 0.750750751
+  pitch and roll with rates: -0.099986111, 0.001666667, 0.199972222, -0.003333333 | wheels: 87.417588652, 99.065588652, 72.481078014, 84.129078014
+landing crooked and bottoming out (normal)
+  movement x/y/z: 9, 12.258005432, -14 | velocity x/y/z: 0, 6.288651853, 0
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 0, 0, 0
+  pitch and roll with rates: -0.172968915, 0.843730234, 0.249336862, -1.279576611 | wheels: 2.26, 4.411988652, 6.4712, 7.636
+suspension at the extra spring force cutoff (normal)
+  movement x/y/z: 9, -6.279695024, -14 | velocity x/y/z: 0, -7.643402878, 0
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 0, 0, 0
+  pitch and roll with rates: -0.000233713, -0.028045616, 0, 0 | wheels: 0, 0, 0, 0
+suspension at its travel limit (normal)
+  movement x/y/z: 9, -8.255695024, -14 | velocity x/y/z: 0, 3.876597122, 0
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 0, 0, 0
+  pitch and roll with rates: -0.000851714, -0.102205675, 0, 0 | wheels: 0, 0, 0, 0
+gas as the rear springs just lose contact (normal, gas)
+  movement x/y/z: 9, 4.580355798, -14 | velocity x/y/z: 0, -14.646665978, 0
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 0, 0, 0
+  pitch and roll with rates: 0.0001854, 0.022248027, 0, 0 | wheels: 0, 0, 0, 0
+body starts against its limits (normal)
+  movement x/y/z: 9, 39.986559091, -14 | velocity x/y/z: 0, -1.612909058, 0
+  heading/spin/steer: 0, 0, 0 | speed/skid/wheel turns: 0, 0, 0
+  pitch and roll with rates: 0.5, 1.129387877, -0.3, -0.966824296 | wheels: 8.910388652, 0, 58.194678014, 40.140278014
+fresh wreck with controls held (handbrake)
+  movement x/y/z: 9.997003115, 0, -15.849468925 | velocity x/y/z: 119.64037377, 0, -221.936271046
+  heading/spin/steer: -0.400690712, -0.08288543, 0.569065986 | speed/skid/wheel turns: -251.023356805, 0.5, -0.178250143
+  pitch and roll with rates: 0, 0.013799588, 0, -0.283893394 | wheels: 0, 0, 0, 0"
+`;
+
+exports[`glancing crashes transfer sideways velocity and spin to both bodies 1`] = `
+"two cars scrape at an angle impact: 53.545346596, 49.678323824, 20445.385668556
+  position, velocity, spin, speed: -11.63737841, -6.058545398, -6.082314515, 352.87880364, -2.272843325, 333.051765948
+  position, velocity, spin, speed: 75.63737841, 55.058545398, 126.082314515, 342.12119636, 1.494781372, 245.2375769
+side of a raised barrier impact: 33.425526075, -87.04548551, 7764.254897796
+  position, velocity, spin, speed: -36.863942977, -28.258940746, 288.173772328, 144.672491669, 4.601189501, -4.748881422
+front edge hits a round prop impact: 52.579836158, 28.626876872, 27794.723798174
+  position, velocity, spin, speed: -5.342288014, -22.389139088, 124.631733926, 0.231275903, 5.144909143, 49.891479652
+round prop hits a rotated front corner impact: 70.144992694, 20.364675298, 11672.935896729
+  position, velocity, spin, speed: -7.976967995, 2.708429045, 161.329525176, 276.761177167, -1.095410094, 309.776906402
+crossed bodies contact: -6.8, -17.3, 0"
+`;

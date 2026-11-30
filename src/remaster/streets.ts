@@ -21,6 +21,19 @@ export function cellOf(x: number, z: number): [number, number] {
   return [Math.floor(x / CELL + 0.5), Math.floor((z - FIRST_CELL_Z) / CELL + 0.5)];
 }
 
+/** Whether world coordinates can still distinguish neighboring whole positions. */
+export function isWorldPoint(x: number, z: number): boolean {
+  return Number.isSafeInteger(Math.trunc(x)) && Number.isSafeInteger(Math.trunc(z));
+}
+
+/** Visits at most nine cells. Do not step large or non-finite cell indices in a loop. */
+export function visitNearbyCells(x: number, z: number, visit: (i: number, j: number) => void): void {
+  if (!isWorldPoint(x, z)) return;
+  const [ci, cj] = cellOf(x, z);
+  const offsets = [-1, 0, 1];
+  for (const di of offsets) for (const dj of offsets) visit(ci + di, cj + dj);
+}
+
 /** A number from 0 to 1, always the same for the same square and `n`. */
 export function cellRandom(i: number, j: number, n: number): number {
   let h = Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ Math.imul(n + 1, 83492791);
@@ -72,12 +85,11 @@ export function rampHeight(ramp: Ramp, x: number, z: number): number {
 
 /** The ramps in the squares around a point. */
 export function rampsNear(x: number, z: number): Ramp[] {
-  const [ci, cj] = cellOf(x, z);
   const ramps: Ramp[] = [];
-  for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) {
+  visitNearbyCells(x, z, (i, j) => {
     const ramp = cellRamp(i, j);
     if (ramp) ramps.push(ramp);
-  }
+  });
   return ramps;
 }
 
@@ -126,14 +138,14 @@ export function cellCoins(i: number, j: number): Coin[] {
   const count = 5 + Math.floor(cellRandom(i, j, 200) * 4);
   const start = FIRST_CELL_Z + j * CELL + (cellRandom(i, j, 201) - 0.5) * (CELL - 600);
   const lane = cellRandom(i, j, 202) < 0.5 ? -LANE : LANE;
-  for (let k = 0; k < count; k++) coins.push({ id: `${i},${j},${k}`, x: roadX(i) + lane, y: COIN_HOVER, z: start + k * 70 });
+  for (const k of Array(count).keys()) coins.push({ id: `${i},${j},${k}`, x: roadX(i) + lane, y: COIN_HOVER, z: start + k * 70 });
   const ramp = cellRamp(i, j);
   if (ramp) {
     // Where a car leaving the ramp at about 70 km/h flies, a little over its body.
     const [sin, cos] = [Math.sin(ramp.heading), Math.cos(ramp.heading)];
     const speed = 20;
     const rise = (speed * ramp.height) / ramp.length;
-    for (let k = 0; k < 5; k++) {
+    for (const k of Array(5).keys()) {
       const t = 0.15 + k * 0.15;
       const out = ramp.length + speed * t * METER;
       const y = ramp.height + (rise * t - 8 * t * t) * METER + 0.8 * METER;
@@ -145,9 +157,8 @@ export function cellCoins(i: number, j: number): Coin[] {
 
 /** The coins in the squares around a point. */
 export function coinsNear(x: number, z: number): Coin[] {
-  const [ci, cj] = cellOf(x, z);
   const coins: Coin[] = [];
-  for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) coins.push(...cellCoins(i, j));
+  visitNearbyCells(x, z, (i, j) => coins.push(...cellCoins(i, j)));
   return coins;
 }
 
@@ -200,7 +211,7 @@ function laneAt(road: { along: "x" | "z"; line: number; way: 1 | -1 }, distance:
   return road.along === "z" ? [road.line + road.way * LANE, distance] : [distance, road.line - road.way * LANE];
 }
 
-const headingOf = (road: { along: "x" | "z"; way: 1 | -1 }) => (road.along === "z" ? (road.way > 0 ? 0 : Math.PI) : road.way > 0 ? Math.PI / 2 : -Math.PI / 2);
+const headingOf = (road: { along: "x" | "z"; way: 1 | -1 }) => (road.along === "z" ? (road.way === 1 ? 0 : Math.PI) : road.way === 1 ? Math.PI / 2 : -Math.PI / 2);
 
 /** A new car somewhere on the roads around `x`, `z`, out of sight. */
 export function spawnTraffic(x: number, z: number, random: () => number): Traffic {
@@ -228,7 +239,7 @@ function nextCrossing(traffic: Traffic): number {
   const offset = traffic.along === "z" ? FIRST_CELL_Z : 0;
   // Roads across this one are at offset + (k + 0.5) * CELL.
   const k = (position - offset) / CELL - 0.5;
-  const next = traffic.way > 0 ? Math.floor(k + 1e-6) + 1 : Math.ceil(k - 1e-6) - 1;
+  const next = traffic.way === 1 ? Math.floor(k) + 1 : Math.ceil(k) - 1;
   // Not one so close it can't turn in time.
   const at = roads(next);
   return Math.abs(at - position) < LANE * 3 ? roads(next + traffic.way) : at;
@@ -256,15 +267,15 @@ export function driveTraffic(traffic: Traffic, others: readonly Car[], dt: numbe
     traffic.turn = { at, along, line: along === traffic.along ? traffic.line : at, way };
   }
   const turn = traffic.turn;
-  const toCrossing = (turn.at - position) * traffic.way;
+  const forward = (distance: number) => traffic.way === 1 ? distance : -distance;
+  const toCrossing = forward(turn.at - position);
   const turning = turn.along !== traffic.along;
   // Onto the new road once it's nearly at its lane, a little early so it swings round.
   const [lx, lz] = laneAt(turn, 0);
-  const toLane = ((traffic.along === "z" ? lz : lx) - position) * traffic.way;
-  if (turning ? toLane < 3 * LANE : toCrossing < 0) {
-    if (turning) Object.assign(traffic, { along: turn.along, line: turn.line, way: turn.way });
-    traffic.turn = null;
-  }
+  const toLane = forward((traffic.along === "z" ? lz : lx) - position);
+  const joinsTurn = turning && toLane < 3 * LANE;
+  if (joinsTurn) Object.assign(traffic, { along: turn.along, line: turn.line, way: turn.way });
+  if (joinsTurn || (!turning && toCrossing < 0)) traffic.turn = null;
   // Aim at a point down the lane, further the faster it goes.
   const ahead = Math.max(3 * METER, Math.abs(car.speed) * 0.6);
   const now = traffic.along === "z" ? car.z : car.x;
@@ -276,7 +287,6 @@ export function driveTraffic(traffic: Traffic, others: readonly Car[], dt: numbe
   let target = (turning && toCrossing < CELL * 0.25) || Math.abs(off) > 0.25 ? TURNING : CRUISE;
   const [sin, cos] = [Math.sin(car.heading), Math.cos(car.heading)];
   for (const other of others) {
-    if (other === car) continue;
     const [dx, dz] = [other.x - car.x, other.z - car.z];
     const front = dx * sin + dz * cos;
     const side = Math.abs(dx * cos - dz * sin);
@@ -295,7 +305,8 @@ export function trafficGone(traffic: Traffic, x: number, z: number): boolean {
 /** A crash hurts a traffic car and knocks it out of its lane when it's hard enough. Returns whether it wrecked it. */
 export function hitTraffic(traffic: Traffic, impulse: number): boolean {
   const damage = crashDamage(impulse);
-  if (damage > 0) traffic.loose = true;
+  if (!(damage > 0)) return false;
+  traffic.loose = true;
   return damageCar(traffic.car, damage, TRAFFIC_HIT_POINTS);
 }
 

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { Sprite } from "../src/engine/sprite.ts";
 import { World, type ScriptDef } from "../src/engine/world.ts";
+import { Scheduler } from "../src/engine/threads.ts";
+import { boundThreadStarts } from "./support.ts";
 
 function worldWith(scripts: ScriptDef[], extra: ScriptDef[] = []): World {
   const sprite = (name: string) =>
@@ -9,7 +11,7 @@ function worldWith(scripts: ScriptDef[], extra: ScriptDef[] = []): World {
       [{ name: "c", file: "c.svg", x: 0, y: 0, width: 1, height: 1, centerX: 0, centerY: 0, smooth: true }],
       { x: 0, y: 0, direction: 90, size: 100, costume: 0, visible: true, rotationStyle: "all around" },
     );
-  return new World({
+  return boundThreadStarts(new World({
     stage: sprite("stage").currentCostume,
     sprites: [
       { sprite: sprite("a"), scripts },
@@ -18,10 +20,97 @@ function worldWith(scripts: ScriptDef[], extra: ScriptDef[] = []): World {
     variables: { n: 0, log: 0 },
     monitors: [],
     sounds: { beep: 0.5 },
-  });
+  }));
 }
 
 describe("Scratch thread timing", () => {
+  test("an empty scheduler finishes its frame without running a script", () => {
+    const scheduler = new Scheduler();
+    scheduler.step();
+    expect(scheduler.current).toBeNull();
+    expect(scheduler.threads).toEqual([]);
+  });
+
+  test("a new key starts even if an unrelated thread is stored at index minus one", () => {
+    const scheduler = new Scheduler();
+    const unrelated = scheduler.start("other", {}, function* () { yield; }, false);
+    if (!unrelated) throw new Error("Expected the unrelated script to start");
+    Object.defineProperty(scheduler.threads, "-1", { value: unrelated });
+    let ran = false;
+    const key = scheduler.start("new", {}, function* () { ran = true; }, false);
+    expect(key).not.toBeNull();
+    scheduler.step();
+    expect(ran).toBe(true);
+    expect(unrelated.done).toBe(false);
+  });
+
+  test("broadcast returns just the thread handles for matching hats", () => {
+    const world = worldWith([{ hat: { broadcast: "go" }, run: function* () { yield; } }]);
+    expect(world.broadcast("no-such-hat")).toEqual([]);
+    const handles = world.broadcast("go");
+    expect(handles).toHaveLength(1);
+    expect(handles[0]).toBe(world.scheduler.threads[0]);
+    expect(handles[0]?.owner).toBe("a");
+  });
+
+  test("an empty thread slot does not block scripts that come after it", () => {
+    const scheduler = new Scheduler();
+    let stepped = 0;
+    scheduler.start("hole", {}, function* () { yield; }, false);
+    scheduler.start("a", {}, function* () { stepped++; yield; }, false);
+    delete scheduler.threads[0];
+    scheduler.step();
+    expect(stepped).toBe(1);
+  });
+
+  test("a thread inherited past the end of the list does not run", () => {
+    const scheduler = new Scheduler();
+    const detached = new Scheduler();
+    let ran = false;
+    const orphan = detached.start("detached", {}, function* () { ran = true; yield; }, false);
+    if (!orphan) throw new Error("Expected a detached thread");
+    scheduler.start("active", {}, function* () { yield; }, false);
+    const withTrailingThread = Object.create(Array.prototype, {
+      [scheduler.threads.length]: { value: orphan },
+    });
+    Object.setPrototypeOf(scheduler.threads, withTrailingThread);
+    scheduler.step();
+    expect(ran).toBe(false);
+    expect(scheduler.threads.map(({ owner }) => owner)).toEqual(["active"]);
+  });
+
+  test("old thread handles stop even when a broadcast replaces them before the next frame", () => {
+    const scheduler = new Scheduler();
+    const key = {};
+    function* stillRunning() { yield; yield; }
+    const first = scheduler.start("a", key, stillRunning, true);
+    const next = scheduler.start("a", key, stillRunning, true);
+    if (!first || !next) throw new Error("Expected both scripts to start");
+    expect(first.done).toBe(true);
+    expect(next.done).toBe(false);
+    scheduler.stopAll();
+    expect(next.done).toBe(true);
+    expect(scheduler.isRunning(next)).toBe(false);
+  });
+
+  test("reset clears the prior frame, restores sprites, and stops their running scripts", () => {
+    const world = worldWith([{ hat: { flag: true }, run: function* (w, sprite) {
+      sprite.setXY(60, 21);
+      yield;
+      w.vars.n = 99;
+    } }]);
+    expect(world.soundEvents).toEqual([]);
+    world.greenFlag();
+    world.step();
+    expect(world.previous.size).toBe(2);
+    expect([world.sprite("a").x, world.sprite("a").y]).toEqual([60, 21]);
+    world.reset();
+    expect(world.previous.size).toBe(0);
+    expect([world.sprite("a").x, world.sprite("a").y]).toEqual([0, 0]);
+    world.step();
+    expect(world.vars.n).toBe(0);
+  });
+
   test("a forever loop with wait 1 ticks every 31 frames, like the 2013 timer", () => {
     const changes: number[] = [];
     const world = worldWith([

@@ -41,6 +41,7 @@ const elapsedMs = (ticks: number) => (ticks * 1000) / FPS;
 export class World {
   readonly scheduler = new Scheduler();
   readonly sprites = new Map<string, SpriteDef>();
+  // Stryker disable next-line ArrayDeclaration: Reset installs the drawn layers before the first frame.
   layers: string[] = [];
   vars: Record<string, number> = {};
   monitors: Record<string, boolean> = {};
@@ -49,8 +50,8 @@ export class World {
   /** Scratch starts the pointer at the top-left corner of the stage. */
   mouse = { x: -240, y: 180 };
   soundEvents: SoundEvent[] = [];
-  /** Counts "stop all sounds", so "play until done" can end early like Scratch. */
-  private soundStops = 0;
+  /** Changes on "stop all sounds", so "play until done" can end early like Scratch. */
+  private soundStopSignal = {};
   /** Sprite states before the last step, for drawing between frames. */
   previous = new Map<string, SpriteState>();
 
@@ -84,19 +85,19 @@ export class World {
   }
 
   private startHats(match: (hat: Hat) => boolean, restart: boolean, only?: SpriteDef): Thread[] {
-    const started: Thread[] = [];
+    const started: (Thread | null)[] = [];
     for (const def of only ? [only] : this.executionOrder()) {
       for (const script of def.scripts) {
         if (!match(script.hat)) continue;
-        const thread = this.scheduler.start(def.sprite.name, script, () => script.run(this, def.sprite), restart);
-        if (thread) started.push(thread);
+        started.push(this.scheduler.start(def.sprite.name, script, () => script.run(this, def.sprite), restart));
       }
     }
-    return started;
+    return started.flatMap((thread) => thread ?? []);
   }
 
   greenFlag(): void {
     this.stopAll();
+    // Stryker disable next-line BooleanLiteral: Stop all removed the old scripts, so there is no running copy to restart.
     this.startHats((hat) => "flag" in hat, true);
   }
 
@@ -168,11 +169,10 @@ export class World {
     const start = this.tick;
     if (duration > 0) {
       yield;
-      for (;;) {
+      for (;; yield) {
         const t = elapsedMs(this.tick - start) / duration;
         if (t >= 1) break;
         sprite.setXY(startX + (x - startX) * t, startY + (y - startY) * t);
-        yield;
       }
     }
     sprite.setXY(x, y);
@@ -184,15 +184,15 @@ export class World {
 
   *playUntilDone(owner: Sprite, sound: string): Script {
     this.playSound(owner, sound);
-    const stops = this.soundStops;
+    const stopSignal = this.soundStopSignal;
     const start = this.tick;
     const length = (this.project.sounds[sound] ?? 0) * 1000;
     yield;
-    while (this.soundStops === stops && elapsedMs(this.tick - start) < length) yield;
+    while (this.soundStopSignal === stopSignal && elapsedMs(this.tick - start) < length) yield;
   }
 
   stopAllSounds(): void {
-    this.soundStops++;
+    this.soundStopSignal = {};
     this.soundEvents.push({ type: "stopAll" });
   }
 

@@ -4,6 +4,7 @@
 // hung on a bone of Hit & Run's skeleton, so it moves with the game's moves.
 
 import { restingJoints, type RigData, type Skin } from "./rig.ts";
+import { joinRings, samples } from "./mesh-grid.ts";
 
 type Vec = [number, number, number];
 type Rgb = [number, number, number];
@@ -36,10 +37,12 @@ export function playerSkin(rig: RigData): Skin {
       skin.position.push(...corner.at);
       skin.normal.push(...corner.normal);
       skin.color.push(color[0] / 255, color[1] / 255, color[2] / 255);
-      const pulls = hang(corner.at).slice(0, 4);
-      while (pulls.length < 4) pulls.push([0, 0]);
-      skin.joints.push(...pulls.map(([b]) => b));
-      skin.weights.push(...pulls.map(([, w]) => w));
+      const pulls = hang(corner.at);
+      for (const i of [0, 1, 2, 3]) {
+        const [bone, weight] = pulls[i] ?? [0, 0];
+        skin.joints.push(bone);
+        skin.weights.push(weight);
+      }
     }
     skin.indices.push(...triangles.map((i) => i + first));
   };
@@ -81,7 +84,7 @@ export function playerSkin(rig: RigData): Skin {
   for (const side of [-1, 1]) {
     // Straps down the front, on the hoodie.
     const [x, y] = [side * 0.09, 0.98];
-    const [u, v] = [(x - body.center[0]) / body.radii[0], (y - body.center[1]) / body.radii[1]];
+    const [u, v] = [x / body.radii[0], (y - body.center[1]) / body.radii[1]];
     const z = body.center[2] + body.radii[2] * Math.sqrt(1 - u * u - v * v);
     ball([x, y, z], [0.028, 0.18, 0.022], STRAP, on("Spine_2"), { around: 8, down: 6 });
   }
@@ -120,9 +123,10 @@ interface BallOptions {
 function ellipsoid([cx, cy, cz]: Vec, [rx, ry, rz]: Vec, { around = 14, down = 9, bottom = 1, tilt = 0 }: BallOptions): [{ at: Vec; normal: Vec }[], number[]] {
   const corners: { at: Vec; normal: Vec }[] = [];
   const [cos, sin] = [Math.cos(tilt), Math.sin(tilt)];
-  for (let j = 0; j <= down; j++) {
+  const across = samples(around);
+  for (const j of samples(down + 1)) {
     const phi = (j / down) * Math.PI * bottom;
-    for (let i = 0; i < around; i++) {
+    for (const i of across) {
       const theta = (i / around) * Math.PI * 2;
       const unit: Vec = [Math.sin(phi) * Math.sin(theta), Math.cos(phi), Math.sin(phi) * Math.cos(theta)];
       const [x, y] = [unit[0] * rx, unit[1] * ry];
@@ -141,8 +145,9 @@ function cylinder(a: Vec, b: Vec, ra: number, rb: number): [{ at: Vec; normal: V
   const other = cross(axis, side);
   const around = 10;
   const corners: { at: Vec; normal: Vec }[] = [];
+  const across = samples(around);
   for (const [end, radius] of [[a, ra], [b, rb]] as const) {
-    for (let i = 0; i < around; i++) {
+    for (const i of across) {
       const theta = (i / around) * Math.PI * 2;
       const normal: Vec = [0, 1, 2].map((k) => side[k]! * Math.cos(theta) + other[k]! * Math.sin(theta)) as Vec;
       corners.push({ at: [0, 1, 2].map((k) => end[k]! + normal[k]! * radius) as Vec, normal });
@@ -154,12 +159,7 @@ function cylinder(a: Vec, b: Vec, ra: number, rb: number): [{ at: Vec; normal: V
 /** Triangles joining `down` + 1 rings of `around` corners. */
 function rings(around: number, down: number): number[] {
   const triangles: number[] = [];
-  for (let j = 0; j < down; j++) {
-    for (let i = 0; i < around; i++) {
-      const [a, b] = [j * around + i, j * around + ((i + 1) % around)];
-      triangles.push(a, a + around, b, b, a + around, b + around);
-    }
-  }
+  joinRings(triangles, 0, around, down);
   return triangles;
 }
 

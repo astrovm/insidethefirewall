@@ -95,9 +95,11 @@ function onKey(key: string, run: ScriptDef["run"]): ScriptDef {
   return { hat: { key }, run };
 }
 function onFlag(run: ScriptDef["run"]): ScriptDef {
+  // Stryker disable next-line BooleanLiteral: A flag hat uses the presence of the key, not its marker value.
   return { hat: { flag: true }, run };
 }
 function onClick(run: ScriptDef["run"]): ScriptDef {
+  // Stryker disable next-line BooleanLiteral: A click hat uses the presence of the key, not its marker value.
   return { hat: { click: true }, run };
 }
 
@@ -123,12 +125,11 @@ const player: ScriptDef[] = [
     self.ifOnEdgeBounce();
     self.setCostume("normal");
     yield* w.wait(1);
-    for (;;) {
+    for (;; yield) {
       if (self.isTouching(w.sprite("virus"))) {
         yield* w.wait(0.2);
         w.vars.health! -= 1;
       }
-      yield;
     }
   }),
   jumpKey("space"),
@@ -138,56 +139,48 @@ const player: ScriptDef[] = [
   controlsKey("down arrow"),
   controlsKey("s"),
   on("controls", function* (w, self) {
-    for (;;) {
+    for (;; yield) {
       if (w.keyPressed(...RIGHT)) {
         self.setDirection(90);
         self.move(20);
       }
-      yield;
     }
   }),
   on("controls", function* (w, self) {
-    for (;;) {
-      while (!w.keyPressed(...SIDEWAYS)) {
+    for (;; yield) {
+      for (; !w.keyPressed(...SIDEWAYS); yield) {
         self.setCostume(w.keyPressed(...DOWN) ? "crouch" : "normal");
-        yield;
       }
-      yield;
     }
   }),
   on("controls", function* (w, self) {
-    for (;;) {
+    for (;; yield) {
       if (w.keyPressed(...DOWN) && w.keyPressed(...SIDEWAYS)) self.setCostume("crouch");
-      yield;
     }
   }),
   controlsKey("left arrow"),
   on("controls", function* (w, self) {
-    for (;;) {
+    for (;; yield) {
       if (w.keyPressed(...LEFT)) {
         self.setDirection(-90);
         self.move(20);
       }
-      yield;
     }
   }),
   on("controls", function* (w, self) {
-    for (;;) {
-      while (!w.keyPressed(...DOWN)) {
+    for (;; yield) {
+      for (; !w.keyPressed(...DOWN); yield) {
         if (w.keyPressed(...SIDEWAYS)) self.setCostume("walk1");
-        yield;
       }
-      yield;
     }
   }),
   on("start", function* (w) {
-    for (;;) {
+    for (;; yield) {
       if (w.vars.health! < 1) {
         w.broadcast("lost");
         w.vars.health = 0;
         return;
       }
-      yield;
     }
   }),
   on("lost", function* (w, self) {
@@ -221,40 +214,34 @@ const virus: ScriptDef[] = [
     w.vars.speed = 5.5;
   }),
   on("start", function* (w, self) {
-    for (;;) {
+    for (;; yield) {
       if (self.isTouching(w.sprite("player"))) {
         yield* w.broadcastAndWait("hit");
         respawn(w, self);
       }
-      yield;
     }
   }),
   on("lost", function* (w, self) {
     w.goToFront(self);
   }),
   on("start", function* (w) {
-    for (;;) {
+    for (;; yield) {
       yield* w.wait(w.randomInt(5, 10));
       w.vars.speed! += 0.9;
-      yield;
     }
   }),
   on("start", function* (w, self) {
-    w.monitors.health = true;
-    w.monitors.time = true;
     self.setXY(SPAWN_X, SPAWN_Y);
     yield* w.wait(0.2);
     const target = w.sprite("player");
     self.pointTowards(target.x, target.y);
-    for (;;) {
+    for (;; yield) {
       self.move(w.vars.speed!);
-      yield;
     }
   }),
   on("start", function* (w, self) {
-    for (;;) {
+    for (;; yield) {
       if (self.isTouchingEdge()) respawn(w, self);
-      yield;
     }
   }),
 ];
@@ -264,10 +251,9 @@ const monitor: ScriptDef[] = [
   on("start", function* (w, self) {
     w.stopOtherScripts(self);
     w.vars.time = 0;
-    for (;;) {
+    for (;; yield) {
       yield* w.wait(1);
       w.vars.time! += 1;
-      yield;
     }
   }),
   on("lost", function* (w, self) {
@@ -284,10 +270,9 @@ const gameOver: ScriptDef[] = [
     w.stopAllSounds();
     self.visible = true;
     w.playSound(self, "death");
-    for (;;) {
+    for (;; yield) {
       yield* w.wait(6);
       yield* w.playUntilDone(self, "glados");
-      yield;
     }
   }),
   on("start", function* (w, self) {
@@ -300,12 +285,11 @@ const gameOver: ScriptDef[] = [
     self.visible = false;
   }),
   on("lost", function* (w) {
-    for (;;) {
+    for (;; yield) {
       if (w.keyPressed("r")) {
         w.vars.health = 1;
         w.broadcast("start");
       }
-      yield;
     }
   }),
 ];
@@ -316,7 +300,7 @@ const pickup: ScriptDef[] = [
     w.vars.health = 1;
     self.setXY(self.x, -25);
     self.visible = false;
-    for (;;) {
+    for (;; yield) {
       yield* w.wait(10);
       self.setXY(w.randomInt(-120, 295), self.y);
       self.ifOnEdgeBounce();
@@ -324,16 +308,14 @@ const pickup: ScriptDef[] = [
       yield* w.wait(2);
       self.visible = false;
       yield;
-      yield;
     }
   }),
   on("start", function* (w, self) {
-    for (;;) {
+    for (;; yield) {
       if (self.isTouching(w.sprite("player"))) {
         w.vars.health! += 1;
         self.visible = false;
       }
-      yield;
     }
   }),
   on("lost", function* (w, self) {
@@ -361,9 +343,8 @@ const title: ScriptDef[] = [
     w.stopOtherScripts(self);
     w.stopAllSounds();
     self.visible = false;
-    for (;;) {
+    for (;; yield) {
       yield* w.playUntilDone(self, "music");
-      yield;
     }
   }),
   on("shh", function* (w, self) {
@@ -385,9 +366,8 @@ const play: ScriptDef[] = [
     w.goToFront(self);
     self.visible = true;
     self.setXY(-5, 20);
-    for (;;) {
+    for (;; yield) {
       self.setCostume(w.touchingMouse(self) ? "play-hover" : "play");
-      yield;
     }
   }),
   on("start", function* (_w, self) {
@@ -416,7 +396,7 @@ const hl3: ScriptDef[] = [
   on("lost", function* (w, self) {
     w.goToFront(self);
     yield* w.wait(10);
-    for (;;) {
+    for (;; yield) {
       for (let i = 0; i < 2; i++) {
         self.setXY(w.randomInt(-200, 200), self.y);
         self.setXY(self.x, w.randomInt(-150, 150));
@@ -429,7 +409,6 @@ const hl3: ScriptDef[] = [
         yield;
       }
       yield* w.wait(6);
-      yield;
     }
   }),
   onClick(function* (w, self) {

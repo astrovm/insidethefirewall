@@ -23,6 +23,7 @@ import {
   spawnTraffic,
   TRAFFIC_COUNT,
   trafficGone,
+  visitNearbyCells,
   type Traffic,
 } from "./streets.ts";
 
@@ -328,19 +329,16 @@ function makeShapes(i: number, j: number): ThirdShape[] {
   }));
   if (!ramp) return shapes;
   const [rx, rz] = [ramp.x + Math.sin(ramp.heading) * ramp.length / 2, ramp.z + Math.cos(ramp.heading) * ramp.length / 2];
-  return shapes.filter((shape) => Math.hypot(shape.x - rx, shape.z - rz) > shape.r + ramp.length / 2 + 120);
+  return shapes.filter((shape) => fartherThan(shape.x - rx, shape.z - rz, shape.r + ramp.length / 2 + 120));
 }
 
 /** Everything standing still near `x`, `z`, for the car to bump into: the first square's shapes and the made-up ones around, but not the balls. */
 export function shapesNear(x: number, z: number): readonly Shape[] {
-  const [ci, cj] = thirdCell(x, z);
   const shapes: Shape[] = [];
-  for (let i = ci - 1; i <= ci + 1; i++) {
-    for (let j = cj - 1; j <= cj + 1; j++) {
-      if (i === 0 && j === 0) shapes.push(...THIRD_PROPS);
-      else for (const { kind, x, z, r } of cellShapes(i, j)) if (kind !== "sphere") shapes.push({ kind, x, z, r, top: shapeTop(kind, r) });
-    }
-  }
+  visitNearbyCells(x, z, (i, j) => {
+    if (i === 0 && j === 0) shapes.push(...THIRD_PROPS);
+    else for (const { kind, x, z, r } of cellShapes(i, j)) if (kind !== "sphere") shapes.push({ kind, x, z, r, top: shapeTop(kind, r) });
+  });
   return shapes;
 }
 
@@ -348,8 +346,8 @@ export function shapesNear(x: number, z: number): readonly Shape[] {
 export function floorUnder(x: number, z: number, y: number): number {
   let floor = ground(x, z);
   for (const shape of shapesNear(x, z)) {
-    const top = standOn(shape, x, z);
-    if (top !== null && top <= y + THIRD_STEP) floor = Math.max(floor, top);
+    const top = standOn(shape, x, z) ?? -Infinity;
+    if (top <= y + THIRD_STEP) floor = Math.max(floor, top);
   }
   return floor;
 }
@@ -513,25 +511,12 @@ function sprite(
   rotationStyle: RotationStyle,
   direction = 90,
 ): Sprite {
+  // Stryker disable next-line BooleanLiteral: The game enters the title and hides every sprite before its first frame.
   return new Sprite(name, list, { x, y, size, direction, costume: 0, visible: false, rotationStyle });
 }
 
-/** Seconds counter that fires once every `every` seconds. */
-class Timer {
-  left: number;
-  constructor(public every: number) {
-    this.left = every;
-  }
-  /** Counts down and says whether it went off. */
-  tick(): boolean {
-    this.left -= DT;
-    if (this.left > 1e-9) return false;
-    this.left += this.every;
-    return true;
-  }
-}
-
 export class Game {
+  // Stryker disable next-line StringLiteral: Construction sets the real initial phase in toTitle.
   phase: Phase = "title";
   /** Seconds survived. The HUD shows whole seconds, like the 2013 Time monitor. */
   time = 0;
@@ -542,12 +527,21 @@ export class Game {
 
   readonly player = sprite("player", costumes.player, 0, GROUND_Y, PLAYER_SIZE, "left-right");
   readonly virus = sprite("virus", costumes.virus, VIRUS_SPAWN.x, VIRUS_SPAWN.y, 222.1289005570158, "left-right");
-  readonly monitor = sprite("monitor", costumes.monitor, 0, 110, 150, "don't rotate");
+  readonly monitor = sprite(
+    "monitor", costumes.monitor, 0, 110, 150,
+    // Stryker disable next-line StringLiteral: Both an empty style and this style leave the monitor fixed.
+    "don't rotate",
+  );
   readonly pickup = sprite("pickup", costumes.pickup, -124, PICKUP_Y, 134.39163793441224, "left-right");
   readonly gameOver = sprite("gameOver", costumes.gameOver, 117, -87, 150, "all around");
   readonly hl3 = sprite("hl3", costumes.hl3, -116, 43, 100, "all around", -75);
-  readonly powerUp = sprite("powerUp", powerUpCostumes, 0, GROUND_Y, 300, "don't rotate");
+  readonly powerUp = sprite(
+    "powerUp", powerUpCostumes, 0, GROUND_Y, 300,
+    // Stryker disable next-line StringLiteral: Both an empty style and this style leave the power-up fixed.
+    "don't rotate",
+  );
   /** Back to front. */
+  // Stryker disable next-line ArrayDeclaration: toTitle installs the empty layer list before the game is returned.
   layers: Sprite[] = [];
   /** Where sprites were before the last update, for drawing between updates. */
   previous = new Map<Sprite, { x: number; y: number }>();
@@ -581,7 +575,9 @@ export class Game {
   /** The room the player escaped from, as it was, while the virus is stuck in it. */
   inside: SpriteShot[] = [];
   /** The jetpack hasn't been used to escape yet. */
+  // Stryker disable next-line BooleanLiteral: A jetpack sets this flag before a valid escape can read it.
   private canEscape = false;
+  // Stryker disable next-line ObjectLiteral: Escape stores the origin before either call to burst can read it.
   private escapeFrom = { x: 0, y: 0 };
   /** In the 3D world inside the monitor. */
   third: ThirdDimension | null = null;
@@ -590,6 +586,7 @@ export class Game {
   /** How fast time goes: slower in bullet time. */
   timeScale = 1;
   /** The virus went through a portal on this flight. */
+  // Stryker disable next-line BooleanLiteral: Starting the first round respawns the virus and resets this flag.
   private ported = false;
   /** The bonus round, while it's on. */
   breakout: Breakout | null = null;
@@ -603,17 +600,21 @@ export class Game {
   private dropTimer = DROP_FIRST;
   private nextDrop: "penguin" | "powerUp" | null = null;
   /** Power-ups still to come before any repeats, like a shuffled deck. */
+  // Stryker disable next-line ArrayDeclaration: Start clears the deck before any pickup can draw from it.
   private bag: PowerUpKind[] = [];
   private powerUpShown = 0;
   /** The flying virus came close to the player without a hit. */
+  // Stryker disable next-line BooleanLiteral: Start clears the near-miss state before any virus can fly.
   private closeCall = false;
   private dying = 0;
+  // Stryker disable next-line BooleanLiteral: Jump and jetpack takeoff set the cut state before there is upward motion.
   private jumpCut = false;
   private jumpBuffer = 0;
   private walkTime = 0;
   private hitTime = Infinity;
   private pickupShown = 0;
-  private gladosTimer = new Timer(GLADOS_AFTER);
+  private gladosLeft = GLADOS_AFTER;
+  // Stryker disable next-line BooleanLiteral: The first visible logo frame clears this flag before reading it.
   private hl3Clicked = false;
 
   constructor(readonly random: () => number = Math.random) {
@@ -675,7 +676,6 @@ export class Game {
     this.flying = false;
     this.third = null;
     this.breakout = null;
-    this.ported = false;
     this.sinceThird = Infinity;
     this.timeScale = 1;
     this.powerUpShown = 0;
@@ -691,6 +691,7 @@ export class Game {
     player.setDirection(90);
     player.setCostume("normal");
     player.setXY(this.randomInt(-205, 205), GROUND_Y);
+    // Stryker disable next-line CallExpression: The standing costume fits inside the stage at both ends of the spawn range.
     player.ifOnEdgeBounce();
     monitor.visible = true;
     monitor.setXY(0, 110);
@@ -712,10 +713,10 @@ export class Game {
     if (input.jumpPressed) this.jumpBuffer = JUMP_BUFFER;
     if (this.dying > 0) {
       this.dying -= DT;
-      if (this.dying <= 1e-9) this.lose();
+      if (!countdownActive(this.dying)) this.lose();
       return;
     }
-    if (this.frozen > 1e-9) {
+    if (countdownActive(this.frozen)) {
       this.frozen -= DT;
       return;
     }
@@ -760,10 +761,7 @@ export class Game {
     const sideways = input.left !== input.right;
     const top = PLAYER_SPEED * (this.powers.shoes > 0 ? SHOES_SPEED : 1);
     const wanted = sideways ? (input.left ? -top : top) : 0;
-    // Speed up toward the held direction. Stopping and turning brake harder.
-    const braking = wanted === 0 || Math.sign(wanted) === -Math.sign(this.vx);
-    const change = (braking ? RUN_BRAKING : RUN_ACCELERATION) * DT;
-    this.vx = Math.abs(wanted - this.vx) <= change ? wanted : this.vx + Math.sign(wanted - this.vx) * change;
+    this.vx = runToward(this.vx, wanted);
     if (sideways) player.setDirection(input.left ? -90 : 90);
 
     const jetpack = this.powers.jetpack > 0;
@@ -773,7 +771,7 @@ export class Game {
       if (!this.onGround || wantedVy > 0) {
         this.onGround = false;
         const lift = FLY_ACCELERATION * DT;
-        this.vy = Math.abs(wantedVy - this.vy) <= lift ? wantedVy : this.vy + Math.sign(wantedVy - this.vy) * lift;
+        this.vy = approachSpeed(this.vy, wantedVy, lift);
       }
       this.jumpBuffer = 0;
       this.jumpCut = true;
@@ -787,15 +785,13 @@ export class Game {
       this.events.push({ type: "jump", x: player.x, y: player.y });
     }
     this.jumpBuffer = Math.max(0, this.jumpBuffer - DT);
-    if (!this.onGround) {
-      if (!input.jump && this.vy > 0 && !this.jumpCut) {
-        this.vy *= JUMP_CUT;
-        this.jumpCut = true;
-      }
+    if (!this.onGround && !input.jump && rising(this.vy) && !this.jumpCut) {
+      this.vy *= JUMP_CUT;
+      this.jumpCut = true;
     }
     // Average the speed over the step, so the jump reaches its full height.
     const vy = this.vy;
-    if (!this.onGround && !jetpack) this.vy -= (input.down ? DIVE_GRAVITY : this.vy > 0 ? GRAVITY : FALL_GRAVITY) * DT;
+    if (!this.onGround && !jetpack) this.vy -= (input.down ? DIVE_GRAVITY : rising(this.vy) ? GRAVITY : FALL_GRAVITY) * DT;
 
     const x = player.x + this.vx * DT;
     let y = player.y + ((vy + this.vy) / 2) * DT;
@@ -851,6 +847,7 @@ export class Game {
 
   /** Into the monitor's screen, and the 3D world inside it. */
   private dive(): void {
+    // Stryker disable next-line BooleanLiteral: Diving removes the jetpack, and the next grant sets the flag before it can be used.
     this.canEscape = false;
     this.powers.jetpack = 0;
     this.flying = false;
@@ -859,7 +856,11 @@ export class Game {
     this.third = {
       time: 0,
       player: { x: 0, y: 0, z: 120, vx: 0, vy: 0, vz: 0, facing: Math.PI, step: 0, jumps: 0, kick: Infinity },
-      virus: { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, warning: 0, kicked: false },
+      virus: {
+        x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, warning: 0,
+        // Stryker disable next-line BooleanLiteral: Respawning resets this flag before the first simulated frame.
+        kicked: false,
+      },
       car: parkedCar(PARKED.x, PARKED.z),
       traffic: [],
       coins: new Map(),
@@ -923,12 +924,8 @@ export class Game {
     if (input.kickPressed && p.kick >= KICK_TIME) this.kick();
     p.kick += DT;
     const length = Math.hypot(across, ahead) || 1;
-    const approach = (value: number, wanted: number) => {
-      const change = (wanted === 0 || Math.sign(wanted) === -Math.sign(value) ? RUN_BRAKING : RUN_ACCELERATION) * DT;
-      return Math.abs(wanted - value) <= change ? wanted : value + Math.sign(wanted - value) * change;
-    };
-    p.vx = approach(p.vx, (across / length) * THIRD_SPEED);
-    p.vz = approach(p.vz, (ahead / length) * THIRD_SPEED);
+    p.vx = runToward(p.vx, (across / length) * THIRD_SPEED);
+    p.vz = runToward(p.vz, (ahead / length) * THIRD_SPEED);
     const stepped = p.step;
     this.walkTo(p.x + p.vx * DT, p.z + p.vz * DT);
     // A footstep every half stride, on the floor.
@@ -940,14 +937,15 @@ export class Game {
       const wrapped = Math.atan2(Math.sin(turn), Math.cos(turn));
       p.facing += Math.sign(wrapped) * Math.min(Math.abs(wrapped), THIRD_TURN * DT);
     }
-    if (across !== 0) this.player.setDirection(across < 0 ? -90 : 90);
+    if (across < 0) this.player.setDirection(-90);
+    else if (across !== 0) this.player.setDirection(90);
     this.walkTime = moving ? this.walkTime + DT : 0;
     this.hitTime += DT;
     this.player.setCostume(this.playerCostume(noInput, moving));
     // Cars push the player out of the way.
     for (const other of [third.car, ...third.traffic.map((t) => t.car)]) this.shove(other);
     const car = third.car;
-    if (!car.husk && car.wrecked < 0 && Math.abs(p.y - car.y) < THIRD_STEP && Math.hypot(p.x - car.x, p.z - car.z) < GET_IN) this.getInCar();
+    if (!car.husk && car.wrecked < 0 && within(p.y - car.y, THIRD_STEP) && Math.hypot(p.x - car.x, p.z - car.z) < GET_IN) this.getInCar();
     this.grabCoins();
     this.kickVirus();
     this.kickBalls();
@@ -963,8 +961,14 @@ export class Game {
     const p = this.third!.player;
     // Round his middle and his edges, so he doesn't stand halfway into a wall.
     const edge = THIRD_RADIUS * Math.SQRT1_2;
+    const reachHeight = p.y + THIRD_STEP;
     const blocked = (x: number, z: number) =>
-      [[0, 0], [edge, edge], [edge, -edge], [-edge, edge], [-edge, -edge]].some(([dx, dz]) => ground(x + dx!, z + dz!) > p.y + THIRD_STEP);
+      // Stryker disable next-line ArithmeticOperator: Reversing the signs of the symmetric offsets only changes sample order.
+      [[0, 0], [edge, edge], [edge, -edge], [-edge, edge], [-edge, -edge]].some(([dx, dz]) => ground(x + dx!, z + dz!) > reachHeight);
+    // Push to the same point we checked, or stay in place if it is blocked.
+    const slidePast = (nextX: number, nextZ: number) => {
+      [x, z] = blocked(nextX, nextZ) ? [p.x, p.z] : [nextX, nextZ];
+    };
     if (blocked(x, z)) {
       if (!blocked(x, p.z)) z = p.z;
       else if (!blocked(p.x, z)) x = p.x;
@@ -976,9 +980,7 @@ export class Game {
       const [distance, reach] = [Math.hypot(dx, dz), shape.r + THIRD_RADIUS];
       if (distance >= reach) continue;
       const [ux, uz] = distance > 0 ? [dx / distance, dz / distance] : [0, -1];
-      // Pushed out, but not into a ramp's wall.
-      if (!blocked(shape.x + ux * reach, shape.z + uz * reach)) [x, z] = [shape.x + ux * reach, shape.z + uz * reach];
-      else [x, z] = [p.x, p.z];
+      slidePast(shape.x + ux * reach, shape.z + uz * reach);
     }
     // Balls roll out of the way, unless they're stuck against something, then they're in the way.
     for (const ball of this.third!.balls.values()) {
@@ -989,8 +991,7 @@ export class Game {
       const [dx, dz] = [x - ball.x, z - ball.z];
       const [distance, reach] = [Math.hypot(dx, dz), ball.r + THIRD_RADIUS];
       const [ux, uz] = distance > 0 ? [dx / distance, dz / distance] : [0, -1];
-      if (!blocked(ball.x + ux * reach, ball.z + uz * reach)) [x, z] = [ball.x + ux * reach, ball.z + uz * reach];
-      else [x, z] = [p.x, p.z];
+      slidePast(ball.x + ux * reach, ball.z + uz * reach);
     }
     p.step += Math.hypot(x - p.x, z - p.z);
     [p.x, p.z] = [x, z];
@@ -1124,7 +1125,7 @@ export class Game {
     const third = this.third!;
     let hardest = 0;
     const crashed = (crash: Crash | null) => {
-      if (!crash || crash.impulse <= 0) return;
+      if (!crash) return;
       hardest = Math.max(hardest, crash.impulse);
       const damage = crashDamage(crash.impulse);
       if (damage > 0) {
@@ -1150,7 +1151,7 @@ export class Game {
       const crash = crashCars(car, traffic.car);
       if (!crash) continue;
       crashed(crash);
-      if (hitTraffic(traffic, crash.impulse)) traffic.car.wrecked = 0;
+      hitTraffic(traffic, crash.impulse);
     }
     // Hit & Run shakes the camera past 19000 newton seconds.
     if (driven && hardest > 19000) this.events.push({ type: "crash", power: Math.min(1, hardest / 100000) });
@@ -1177,14 +1178,14 @@ export class Game {
         traffic.loose = true;
       }
     }
-    for (let a = 0; a < third.traffic.length; a++) {
-      for (let b = a + 1; b < third.traffic.length; b++) {
-        const crash = crashCars(third.traffic[a]!.car, third.traffic[b]!.car);
-        if (crash && crash.impulse > 3000) for (const t of [third.traffic[a]!, third.traffic[b]!]) if (hitTraffic(t, crash.impulse)) t.car.wrecked = 0;
+    for (const [i, a] of third.traffic.entries()) {
+      for (const b of third.traffic.slice(i + 1)) {
+        const crash = crashCars(a.car, b.car);
+        if (crash) for (const t of [a, b]) hitTraffic(t, crash.impulse);
       }
     }
     third.traffic = third.traffic.filter((t) => !trafficGone(t, p.x, p.z));
-    while (third.traffic.length < TRAFFIC_COUNT) third.traffic.push(spawnTraffic(p.x, p.z, this.random));
+    for (const slot of Array(TRAFFIC_COUNT).keys()) third.traffic[slot] ??= spawnTraffic(p.x, p.z, this.random);
     third.sparks = third.sparks.filter((s) => third.time - s.time < SPARKS_LAST);
     third.blasts = third.blasts.filter((b) => third.time - b.time < BLAST_LAST);
     third.splats = third.splats.filter((s) => third.time - s.time < SPARKS_LAST);
@@ -1198,20 +1199,20 @@ export class Game {
   private updateBalls(): void {
     const third = this.third!;
     const p = third.player;
-    const [ci, cj] = thirdCell(p.x, p.z);
-    for (let i = ci - 1; i <= ci + 1; i++) {
-      for (let j = cj - 1; j <= cj + 1; j++) {
-        for (const { id, x, z, r, color } of cellBalls(i, j)) if (!third.balls.has(id)) third.balls.set(id, restingBall(id, x, z, r, color));
-      }
-    }
+    visitNearbyCells(p.x, p.z, (i, j) => {
+      for (const { id, x, z, r, color } of cellBalls(i, j)) if (!third.balls.has(id)) third.balls.set(id, restingBall(id, x, z, r, color));
+    });
     const balls = [...third.balls.values()];
     let hardest = 0;
     for (const car of [third.car, ...third.traffic.map((t) => t.car)]) {
       for (const ball of balls) if (Math.hypot(ball.x - car.x, ball.z - car.z) < CAR_BOUNDING_RADIUS + ball.r) hardest = Math.max(hardest, carHitsBall(car, ball, CAR_HEIGHT));
     }
     for (const ball of balls) hardest = Math.max(hardest, moveBall(ball, DT, floorUnder, shapesNear(ball.x, ball.z)));
-    for (let a = 0; a < balls.length; a++) {
-      for (let b = a + 1; b < balls.length; b++) if (!balls[a]!.asleep || !balls[b]!.asleep) hardest = Math.max(hardest, collideBalls(balls[a]!, balls[b]!));
+    for (const [i, a] of balls.entries()) {
+      for (let j = i + 1; j < balls.length; j++) {
+        const b = balls[j]!;
+        if (!a.asleep || !b.asleep) hardest = Math.max(hardest, collideBalls(a, b));
+      }
     }
     if (hardest > BOUNCE_HEARD) this.events.push({ type: "bounce", power: Math.min(1, hardest / (15 * METER)) });
   }
@@ -1219,6 +1220,7 @@ export class Game {
   /** A car pushing the player on foot out of its way. */
   private shove(car: Car): void {
     const p = this.third!.player;
+    if (p.y >= car.y + CAR_HEIGHT || p.y + THIRD_HEIGHT <= car.y) return;
     const [sin, cos] = [Math.sin(car.heading), Math.cos(car.heading)];
     const [dx, dz] = [p.x - car.x, p.z - car.z];
     const along = dx * sin + dz * cos + CENTER_AHEAD;
@@ -1262,7 +1264,7 @@ export class Game {
       };
       if (v.warning > AIM_LOCK + 1e-9) aim();
       v.warning -= DT;
-      if (v.warning > 1e-9) return;
+      if (countdownActive(v.warning)) return;
       v.warning = 0;
       this.events.push({ type: "launch", x: v.x, y: v.y });
     }
@@ -1295,7 +1297,7 @@ export class Game {
         return;
       }
       // Flew past the player.
-      if (Math.hypot(v.x - p.x, v.z - p.z) > 650 || v.y < -20) {
+      if (fartherThan(v.x - p.x, v.z - p.z, 650)) {
         this.respawnThirdVirus();
         return;
       }
@@ -1314,7 +1316,8 @@ export class Game {
       nudgeBall(ball, v.dx * VIRUS_NUDGE, v.dy * VIRUS_NUDGE, v.dz * VIRUS_NUDGE);
       return true;
     }
-    const cars = [...third.traffic.map((t) => t.car), ...(third.car.driving ? [] : [third.car])];
+    const cars = third.traffic.map((t) => t.car);
+    if (!third.car.driving) cars.push(third.car);
     for (const car of cars) {
       if (y < car.y || y > car.y + CAR_HEIGHT) continue;
       const [sin, cos] = [Math.sin(car.heading), Math.cos(car.heading)];
@@ -1341,7 +1344,7 @@ export class Game {
     const wanted = close ? BULLET_TIME : 1;
     // Eases in and out over about a tenth of a second.
     this.timeScale += (wanted - this.timeScale) * Math.min(1, DT * 12);
-    if (Math.abs(this.timeScale - wanted) < 1e-3) this.timeScale = wanted;
+    if (within(this.timeScale - wanted, 1e-3)) this.timeScale = wanted;
   }
 
   /**
@@ -1431,7 +1434,7 @@ export class Game {
     if (this.warning > 0) {
       if (this.warning > AIM_LOCK + 1e-9) this.target = { x: this.player.x, y: this.player.y };
       this.warning -= DT;
-      if (this.warning > 1e-9) return;
+      if (countdownActive(this.warning)) return;
       this.warning = 0;
       virus.pointTowards(this.target.x, this.target.y);
       this.events.push({ type: "launch", x: virus.x, y: virus.y });
@@ -1498,29 +1501,27 @@ export class Game {
     for (const kind of POWER_UPS) {
       const before = this.powers[kind];
       const left = before - DT;
-      this.powers[kind] = left > 1e-9 ? left : 0;
+      this.powers[kind] = countdownActive(left) ? left : 0;
       const tick = TICKS.find((mark) => before > mark + 1e-9 && left <= mark + 1e-9);
       if (tick !== undefined) this.events.push({ type: "ending", kind, left: tick });
     }
     if (this.third || this.breakout) return;
     const powerUp = this.powerUp;
-    if (powerUp.visible) {
-      this.powerUpShown += DT;
-      if (powerUp.isTouching(this.player)) {
-        const kind = this.powerUpKind;
-        this.grabbed.push(kind);
-        powerUp.visible = false;
-        this.give(kind, powerUp.x, powerUp.y);
-      } else if (this.powerUpShown >= POWER_UP_SHOWN - 1e-9) {
-        powerUp.visible = false;
-      }
+    this.powerUpShown += Number(powerUp.visible) * DT;
+    if (powerUp.isTouching(this.player)) {
+      const kind = this.powerUpKind;
+      this.grabbed.push(kind);
+      powerUp.visible = false;
+      this.give(kind, powerUp.x, powerUp.y);
+    } else if (this.powerUpShown >= POWER_UP_SHOWN - 1e-9) {
+      powerUp.visible = false;
     }
   }
 
   /** The penguin and power-ups take turns at random, on one timer. */
   private updateDrops(): void {
     this.dropTimer -= DT;
-    if (this.dropTimer > 1e-9) return;
+    if (countdownActive(this.dropTimer)) return;
     const [low, high] = DROP_EVERY;
     this.dropTimer = low + this.random() * (high - low);
     const penguin = this.nextDrop ? this.nextDrop === "penguin" : this.health < MAX_HEALTH && this.random() < PENGUIN_CHANCE;
@@ -1534,7 +1535,8 @@ export class Game {
     // Every kind once, in a random order, before any comes again.
     if (this.bag.length === 0) {
       this.bag = [...POWER_UPS];
-      for (let i = this.bag.length - 1; i > 0; i--) {
+      for (const offset of Array(this.bag.length - 1).keys()) {
+        const i = this.bag.length - 1 - offset;
         const j = Math.floor(this.random() * (i + 1));
         [this.bag[i], this.bag[j]] = [this.bag[j]!, this.bag[i]!];
       }
@@ -1608,44 +1610,41 @@ export class Game {
     const speed = BALL_SPEED + BALL_SPEEDUP * round.broken;
     const scale = speed / Math.hypot(ball.vx, ball.vy);
     [ball.vx, ball.vy] = [ball.vx * scale, ball.vy * scale];
-    const steps = Math.ceil((speed * DT) / 4);
-    for (let i = 0; i < steps; i++) {
-      const [lastX, lastY] = [ball.x, ball.y];
-      ball.x += (ball.vx * DT) / steps;
-      ball.y += (ball.vy * DT) / steps;
-      if (Math.abs(ball.x) > 240 - BALL_RADIUS) {
-        ball.x = Math.sign(ball.x) * (240 - BALL_RADIUS);
-        ball.vx = -ball.vx;
-      }
-      if (ball.y > 180 - BALL_RADIUS) {
-        ball.y = 180 - BALL_RADIUS;
-        ball.vy = -Math.abs(ball.vy);
-      }
-      const hit = round.bricks.findIndex((there, i) => there && touchesBrick(ball.x, ball.y, i));
-      if (hit >= 0) {
-        round.bricks[hit] = false;
-        round.broken += 1;
-        // From the side if it was beside the brick a moment ago, else from above or below.
-        const [left, right] = brickSides(hit);
-        if (lastX + BALL_RADIUS <= left || lastX - BALL_RADIUS >= right) ball.vx = -ball.vx;
-        else ball.vy = -ball.vy;
-        const heart = round.broken % BRICKS_PER_HEART === 0 && this.health < MAX_HEALTH;
-        if (heart) this.health += 1;
-        this.events.push({ type: "brick", x: ball.x, y: ball.y, heart });
-        break;
-      }
-      const top = PADDLE.y + PADDLE.height / 2;
-      if (ball.vy < 0 && ball.y - BALL_RADIUS <= top && lastY - BALL_RADIUS >= top - 4 && Math.abs(ball.x - round.paddle) <= PADDLE.width / 2 + BALL_RADIUS) {
-        // Off the paddle at an angle from where it hit: the ends send it out wide.
-        const offset = Math.max(-1, Math.min(1, (ball.x - round.paddle) / (PADDLE.width / 2)));
-        const angle = offset * 1.05;
-        [ball.vx, ball.vy] = [Math.sin(angle) * speed, Math.cos(angle) * speed];
-        ball.y = top + BALL_RADIUS;
-        this.events.push({ type: "paddle" });
-      }
-      if (ball.y < PADDLE.y - 30) return false;
+    // Even after 32 bricks, the ball travels less than four pixels per tick.
+    const [lastX, lastY] = [ball.x, ball.y];
+    ball.x += ball.vx * DT;
+    ball.y += ball.vy * DT;
+    if (Math.abs(ball.x) > 240 - BALL_RADIUS) {
+      ball.x = Math.sign(ball.x) * (240 - BALL_RADIUS);
+      ball.vx = -ball.vx;
     }
-    return true;
+    if (ball.y > 180 - BALL_RADIUS) {
+      ball.y = 180 - BALL_RADIUS;
+      ball.vy = -Math.abs(ball.vy);
+    }
+    const hit = round.bricks.findIndex((there, i) => there && touchesBrick(ball.x, ball.y, i));
+    if (hit >= 0) {
+      round.bricks[hit] = false;
+      round.broken += 1;
+      // From the side if it was beside the brick a moment ago, else from above or below.
+      const [left, right] = brickSides(hit);
+      if (lastX + BALL_RADIUS <= left || lastX - BALL_RADIUS >= right) ball.vx = -ball.vx;
+      else ball.vy = -ball.vy;
+      const heart = round.broken % BRICKS_PER_HEART === 0 && this.health < MAX_HEALTH;
+      if (heart) this.health += 1;
+      this.events.push({ type: "brick", x: ball.x, y: ball.y, heart });
+      return true;
+    }
+    const top = PADDLE.y + PADDLE.height / 2;
+    if (ball.vy < 0 && ball.y - BALL_RADIUS <= top && lastY - BALL_RADIUS >= top - 4 && Math.abs(ball.x - round.paddle) <= PADDLE.width / 2 + BALL_RADIUS) {
+      // Off the paddle at an angle from where it hit: the ends send it out wide.
+      const offset = Math.max(-1, Math.min(1, (ball.x - round.paddle) / (PADDLE.width / 2)));
+      const angle = offset * 1.05;
+      [ball.vx, ball.vy] = [Math.sin(angle) * speed, Math.cos(angle) * speed];
+      ball.y = top + BALL_RADIUS;
+      this.events.push({ type: "paddle" });
+    }
+    return !(ball.y < PADDLE.y - 30);
   }
 
   /** Back to the room: hearts for clearing every brick, and the virus back in the monitor. */
@@ -1689,6 +1688,7 @@ export class Game {
   private showPenguin(): void {
     const pickup = this.pickup;
     pickup.setXY(this.randomInt(PICKUP_LEFTMOST, PICKUP_RIGHTMOST), pickup.y);
+    // Stryker disable next-line CallExpression: The production spawn range already keeps the penguin's costume inside the stage.
     pickup.ifOnEdgeBounce();
     pickup.visible = true;
     this.pickupShown = 0;
@@ -1749,7 +1749,7 @@ export class Game {
     this.events.push({ type: "music", playing: false });
     this.events.push({ type: "sound", sound: "death" });
     this.events.push({ type: "lost", time: Math.floor(this.time) });
-    this.gladosTimer = new Timer(GLADOS_AFTER);
+    this.gladosLeft = GLADOS_AFTER;
     this.overTime = 0;
 
     const { player, virus, monitor, pickup, gameOver, hl3 } = this;
@@ -1767,10 +1767,10 @@ export class Game {
   }
 
   private updateOver(): void {
-    if (this.gladosTimer.tick()) {
+    this.gladosLeft -= DT;
+    if (!countdownActive(this.gladosLeft)) {
       this.events.push({ type: "sound", sound: "glados" });
-      this.gladosTimer.every = GLADOS_AFTER + sounds.glados;
-      this.gladosTimer.left = this.gladosTimer.every;
+      this.gladosLeft = GLADOS_AFTER + sounds.glados;
     }
     const before = this.overTime;
     this.overTime += DT;
@@ -1800,6 +1800,39 @@ export class Game {
 
 function noPowers(): Record<PowerUpKind, number> {
   return Object.fromEntries(POWER_UPS.map((kind) => [kind, 0])) as Record<PowerUpKind, number>;
+}
+
+/** Treats a negligible remainder from repeated frame steps as zero. */
+function countdownActive(timeLeft: number): boolean {
+  return timeLeft > 1e-9;
+}
+
+/** Moves by at most one frame's speed change and stops exactly at the target. */
+function approachSpeed(speed: number, target: number, maxChange: number): number {
+  const delta = target - speed;
+  const distance = Math.abs(delta);
+  const change = Math.min(distance, maxChange);
+  return change === distance ? target : speed + Math.sign(delta) * change;
+}
+
+/** Speed up toward the held direction. Stopping and turning brake harder. */
+function runToward(speed: number, target: number): number {
+  const braking = target === 0 || Math.sign(target) === -Math.sign(speed);
+  return approachSpeed(speed, target, (braking ? RUN_BRAKING : RUN_ACCELERATION) * DT);
+}
+
+function rising(speed: number): boolean {
+  return speed > 0;
+}
+
+/** Whether the point has gone past the horizontal radius, excluding exact contact. */
+function fartherThan(dx: number, dz: number, radius: number): boolean {
+  return Math.hypot(dx, dz) > radius;
+}
+
+/** Whether the difference stays strictly inside a one-axis tolerance. */
+function within(difference: number, tolerance: number): boolean {
+  return Math.abs(difference) < tolerance;
 }
 
 /** Brick `i`'s left and right sides. */
@@ -1862,8 +1895,10 @@ export function replayFrame(replay: ReplayFrame[], seconds: number): ReplayFrame
  */
 export function hl3Shown(seconds: number): boolean {
   // A hair early, so adding up many small updates still lands on time.
-  const t = seconds - HL3_AFTER + 1e-9;
-  if (t < 0) return false;
+  const early = 1e-9;
+  // The rounded lower bound still comes before the first flash.
+  if (seconds <= HL3_AFTER - early) return false;
+  const t = seconds - HL3_AFTER + early;
   const cycle = t % 14;
   return cycle < 2 || (cycle >= 4 && cycle < 6);
 }

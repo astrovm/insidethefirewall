@@ -15,7 +15,6 @@ import {
   cellBalls,
   cellShapes,
   COIN_COLLECT,
-  thirdCell,
   THIRD_CHEST,
   THIRD_IN,
   floorUnder,
@@ -33,7 +32,7 @@ import { carDamage, carPoint, CENTER_AHEAD, METER, WHEELS, type Car } from "./ca
 import { playerSkin } from "./player-model.ts";
 import { Moves, Rig, type Move, type RigData } from "./rig.ts";
 import { DRIVER_SEAT, SEDAN_SCALE, SedanRenderer, type ColoredFace, type PersonPlace, type SedanPlace, type SedanScene } from "./sedan.ts";
-import { cellCoins, cellRamp, ground, LANE, ROAD_HALF_WIDTH, roadX, roadZ, TRAFFIC_HIT_POINTS, type Ramp } from "./streets.ts";
+import { cellCoins, cellRamp, ground, isWorldPoint, LANE, ROAD_HALF_WIDTH, roadX, roadZ, TRAFFIC_HIT_POINTS, visitNearbyCells, type Ramp } from "./streets.ts";
 import { VIRUS_HEIGHT, virusMesh } from "./virus.ts";
 import { SEDAN_MATERIALS, SEDAN_PARTS } from "./sedan-model.ts";
 
@@ -316,6 +315,7 @@ export class ThirdRenderer {
       [follow.x, follow.z] = [p.x, p.z];
     } else follow.chase = null;
     const camera = new Camera(view, target, lerp(1300, distance, swoop), lerp(1.3, yaw, swoop), lerp(1.05, pitch, swoop), follow.focal);
+    if (!isWorldPoint(camera.x, camera.z)) return;
     this.updateEffects(third, elapsed);
 
     // The sky: black, a little blue near the horizon, with stars.
@@ -352,37 +352,34 @@ export class ThirdRenderer {
     this.addText(things, camera, "P = NP", [360, 70, 560], 46, "#66ddee");
     this.addCard(things, camera);
     // The made-up shapes in the squares around, out to where the floor fades, with their ramps and coins.
-    const [ci, cj] = thirdCell(p.x, p.z);
-    for (let i = ci - 1; i <= ci + 1; i++) {
-      for (let j = cj - 1; j <= cj + 1; j++) {
-        const ramp = cellRamp(i, j);
-        if (ramp && Math.hypot(ramp.x - p.x, ramp.z - p.z) < SHAPES_SHOWN) mesh(rampFaces(ramp));
-        for (const coin of cellCoins(i, j)) {
-          if (Math.hypot(coin.x - p.x, coin.z - p.z) > SHAPES_SHOWN) continue;
-          const grabbed = third.coins.get(coin.id);
-          // A grabbed coin pops up and flies into the player, as in Hit & Run.
-          if (grabbed === undefined) this.addCoin(things, camera, [coin.x, coin.y, coin.z], third.time * COIN_SPIN + coin.x * 0.01, 1);
-          else {
-            const age = (third.time - grabbed) / COIN_COLLECT;
-            if (age >= 1) continue;
-            const to: Vec = car.driving ? [car.x, car.y + 0.8 * METER, car.z] : [p.x, THIRD_CHEST, p.z];
-            const at: Vec = [lerp(coin.x, to[0], age), lerp(coin.y, to[1], age) + Math.sin(age * Math.PI) * 0.4 * METER * 2, lerp(coin.z, to[2], age)];
-            this.addCoin(things, camera, at, third.time * COIN_SPIN * 4, 1 - age * 0.6);
-          }
-        }
-        for (const shape of cellShapes(i, j)) {
-          if (Math.hypot(shape.x - p.x, shape.z - p.z) > SHAPES_SHOWN) continue;
-          const { x, z, r, color } = shape;
-          if (shape.kind === "box") mesh(box([x, r * 0.7, z], [r * 1.4, r * 1.4, r * 1.4], color, t * 0.3 + x));
-          else if (shape.kind === "cone") mesh(cone([x, 0, z], r, r * 2.5, color));
-          else if (shape.kind === "cylinder") mesh(cylinder([x, 0, z], r, r * 1.4, color));
-        }
-        // Balls that haven't come near yet, where they start.
-        for (const { id, x, z, r, color } of cellBalls(i, j)) {
-          if (!third.balls.has(id) && Math.hypot(x - p.x, z - p.z) < SHAPES_SHOWN) this.addBall(things, camera, restingBall(id, x, z, r, color));
+    visitNearbyCells(p.x, p.z, (i, j) => {
+      const ramp = cellRamp(i, j);
+      if (ramp && Math.hypot(ramp.x - p.x, ramp.z - p.z) < SHAPES_SHOWN) mesh(rampFaces(ramp));
+      for (const coin of cellCoins(i, j)) {
+        if (Math.hypot(coin.x - p.x, coin.z - p.z) > SHAPES_SHOWN) continue;
+        const grabbed = third.coins.get(coin.id);
+        // A grabbed coin pops up and flies into the player, as in Hit & Run.
+        if (grabbed === undefined) this.addCoin(things, camera, [coin.x, coin.y, coin.z], third.time * COIN_SPIN + coin.x * 0.01, 1);
+        else {
+          const age = (third.time - grabbed) / COIN_COLLECT;
+          if (age >= 1) continue;
+          const to: Vec = car.driving ? [car.x, car.y + 0.8 * METER, car.z] : [p.x, THIRD_CHEST, p.z];
+          const at: Vec = [lerp(coin.x, to[0], age), lerp(coin.y, to[1], age) + Math.sin(age * Math.PI) * 0.4 * METER * 2, lerp(coin.z, to[2], age)];
+          this.addCoin(things, camera, at, third.time * COIN_SPIN * 4, 1 - age * 0.6);
         }
       }
-    }
+      for (const shape of cellShapes(i, j)) {
+        if (Math.hypot(shape.x - p.x, shape.z - p.z) > SHAPES_SHOWN) continue;
+        const { x, z, r, color } = shape;
+        if (shape.kind === "box") mesh(box([x, r * 0.7, z], [r * 1.4, r * 1.4, r * 1.4], color, t * 0.3 + x));
+        else if (shape.kind === "cone") mesh(cone([x, 0, z], r, r * 2.5, color));
+        else if (shape.kind === "cylinder") mesh(cylinder([x, 0, z], r, r * 1.4, color));
+      }
+      // Balls that haven't come near yet, where they start.
+      for (const { id, x, z, r, color } of cellBalls(i, j)) {
+        if (!third.balls.has(id) && Math.hypot(x - p.x, z - p.z) < SHAPES_SHOWN) this.addBall(things, camera, restingBall(id, x, z, r, color));
+      }
+    });
     for (const ball of third.balls.values()) if (Math.hypot(ball.x - p.x, ball.z - p.z) < SHAPES_SHOWN) this.addBall(things, camera, ball);
 
     const v = third.virus;

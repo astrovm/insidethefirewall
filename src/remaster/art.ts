@@ -139,13 +139,11 @@ export function toSvg(rows: string[]): string {
   const width = Math.max(...rows.map((row) => row.length));
   const rects: string[] = [];
   for (const [y, row] of rows.entries()) {
-    let x = 0;
-    while (x < row.length) {
-      const color = palette[row[x] ?? "."];
-      let end = x + 1;
-      while (end < row.length && row[end] === row[x]) end++;
-      if (color) rects.push(`<rect x="${x}" y="${y}" width="${end - x}" height="1" fill="${color}"/>`);
-      x = end;
+    // Each match consumes at least one pixel, including transparent runs.
+    for (const run of row.matchAll(/(.)\1*/g)) {
+      const pixels = run[0];
+      const color = palette[pixels.charAt(0)];
+      if (color) rects.push(`<rect x="${run.index}" y="${y}" width="${pixels.length}" height="1" fill="${color}"/>`);
     }
   }
   return [

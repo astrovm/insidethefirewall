@@ -46,7 +46,7 @@ describe("settings", () => {
     expect([0.85, 0.05, 1, 0.01, 2, 9, 0.82, 0.83, 0.725].map((speed) => gameSpeed(speed))).toEqual([
       0.85, 0.05, 1, 0.05, 2, 5, 0.8, 0.85, 0.75,
     ]);
-    expect([NaN, Infinity, "1", null].map((speed) => gameSpeed(speed, 0.9))).toEqual([0.9, 0.9, 0.9, 0.9]);
+    expect([NaN, Infinity, -Infinity, "1", null].map((speed) => gameSpeed(speed, 0.9))).toEqual([0.9, 0.9, 0.9, 0.9, 0.9]);
     fc.assert(
       fc.property(fc.double(), (speed) => {
         const result = parseSettings(JSON.stringify({ speed })).speed;

@@ -50,8 +50,7 @@ export class Motor {
 
 /** The gear for this speed. It doesn't shift down speeding up, or up slowing down. */
 export function gearFor(kmh: number, lastKmh: number, lastGear: number): number {
-  let gear = 0;
-  while (gear < SHIFT_POINTS.length - 1 && kmh > TOP_SPEED_KMH * SHIFT_POINTS[gear]!) gear++;
+  const gear = SHIFT_POINTS.slice(0, -1).filter((point) => kmh > TOP_SPEED_KMH * point).length;
   if (kmh > lastKmh && gear < lastGear) return lastGear;
   if (kmh <= lastKmh && gear > lastGear) return lastGear;
   return gear;
