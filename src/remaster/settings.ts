@@ -74,6 +74,7 @@ export function parseSettings(saved: string | null, fallback = defaults): Settin
 }
 
 export function loadSettings(storage: Pick<Storage, "getItem"> | null, fallback = defaults): Settings {
+  // Stryker disable next-line ConditionalExpression: Without storage, reading it throws, and the catch returns the same copy.
   if (!storage) return { ...fallback };
   try {
     return parseSettings(storage.getItem(KEY), fallback);
@@ -83,6 +84,7 @@ export function loadSettings(storage: Pick<Storage, "getItem"> | null, fallback 
 }
 
 export function saveSettings(storage: Pick<Storage, "setItem"> | null, settings: Settings): void {
+  // Stryker disable next-line ConditionalExpression: Without storage, writing to it throws, and the catch also saves nothing.
   if (!storage) return;
   try {
     storage.setItem(KEY, JSON.stringify(settings));

@@ -291,7 +291,9 @@ export const thirdCell = cellOf;
 
 /** The made-up shapes in square `i`, `j`, kept, since they're always the same. The first square's are drawn by hand, so it has none. */
 const madeUp = new Map<string, readonly ThirdShape[]>();
+const NO_SHAPES: readonly ThirdShape[] = [];
 export function cellShapes(i: number, j: number): readonly ThirdShape[] {
+  if (i === 0 && j === 0) return NO_SHAPES;
   const key = `${i},${j}`;
   let shapes = madeUp.get(key);
   if (!shapes) {
@@ -310,7 +312,6 @@ export function cellBalls(i: number, j: number): readonly ThirdShape[] {
 const FIRST_BALL: ThirdShape = { id: "0,0,0", kind: "sphere", x: 270, z: 300, r: 26, color: [230, 30, 20] };
 
 function makeShapes(i: number, j: number): ThirdShape[] {
-  if (i === 0 && j === 0) return [];
   const random = (() => {
     let n = 0;
     return () => cellRandom(i, j, n++);
@@ -1205,7 +1206,10 @@ export class Game {
     const balls = [...third.balls.values()];
     let hardest = 0;
     for (const car of [third.car, ...third.traffic.map((t) => t.car)]) {
-      for (const ball of balls) if (Math.hypot(ball.x - car.x, ball.z - car.z) < CAR_BOUNDING_RADIUS + ball.r) hardest = Math.max(hardest, carHitsBall(car, ball, CAR_HEIGHT));
+      for (const ball of balls) {
+        // Stryker disable next-line ConditionalExpression: The bounding circle is a shortcut. It only skips balls that carHitsBall leaves untouched.
+        if (!fartherThan(ball.x - car.x, ball.z - car.z, CAR_BOUNDING_RADIUS + ball.r)) hardest = Math.max(hardest, carHitsBall(car, ball, CAR_HEIGHT));
+      }
     }
     for (const ball of balls) hardest = Math.max(hardest, moveBall(ball, DT, floorUnder, shapesNear(ball.x, ball.z)));
     for (const [i, a] of balls.entries()) {
@@ -1271,7 +1275,8 @@ export class Game {
     // Kicked, it flies off twice as fast.
     const distance = this.speed * DT * (v.kicked ? 2 : 1);
     const steps = Math.ceil(distance / VIRUS_STEP);
-    for (let i = 0; i < steps; i++) {
+    // A fixed number of steps, so the flight ends this frame even when nothing stops the virus.
+    for (const _ of Array(steps).keys()) {
       const step = distance / steps;
       v.x += v.dx * step;
       v.y += v.dy * step;
@@ -1807,12 +1812,14 @@ function countdownActive(timeLeft: number): boolean {
   return timeLeft > 1e-9;
 }
 
-/** Moves by at most one frame's speed change and stops exactly at the target. */
+/**
+ * Moves by at most one frame's speed change and stops exactly at the target.
+ * The last step needs no special case: every target is zero or at least twice
+ * a frame's change, so the difference left is exact and adding it gives the target.
+ */
 function approachSpeed(speed: number, target: number, maxChange: number): number {
   const delta = target - speed;
-  const distance = Math.abs(delta);
-  const change = Math.min(distance, maxChange);
-  return change === distance ? target : speed + Math.sign(delta) * change;
+  return speed + Math.sign(delta) * Math.min(Math.abs(delta), maxChange);
 }
 
 /** Speed up toward the held direction. Stopping and turning brake harder. */
