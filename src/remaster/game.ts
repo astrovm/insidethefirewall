@@ -1207,7 +1207,7 @@ export class Game {
     let hardest = 0;
     for (const car of [third.car, ...third.traffic.map((t) => t.car)]) {
       for (const ball of balls) {
-        // Stryker disable next-line ConditionalExpression: The bounding circle is a shortcut. It only skips balls that carHitsBall leaves untouched.
+        // Stryker disable next-line ConditionalExpression: The bounding circle is a shortcut. Apart from rounding at its edge, it only skips balls that carHitsBall leaves untouched.
         if (!fartherThan(ball.x - car.x, ball.z - car.z, CAR_BOUNDING_RADIUS + ball.r)) hardest = Math.max(hardest, carHitsBall(car, ball, CAR_HEIGHT));
       }
     }

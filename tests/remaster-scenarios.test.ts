@@ -1432,7 +1432,8 @@ test("a resting ball is left alone at exactly its radius from the sedan, and pus
     tick(game);
     expect([place, gap, ball.x !== startX || ball.z !== startZ]).toEqual([place, gap, touched]);
     if (place === "side") expect(ball.x).toBe(x);
-    else expect(Math.hypot(ball.x - HALF_WIDTH, ball.z - (car.z - HALF_LENGTH - CENTER_AHEAD))).toBeCloseTo(touched ? radius : radius + gap, 8);
+    // Pushed out, the ball ends a radius from the corner. The gap is a thousand times this tolerance.
+    else expect(Math.abs(Math.hypot(ball.x - HALF_WIDTH, ball.z - (car.z - HALF_LENGTH - CENTER_AHEAD)) - (touched ? radius : radius + gap))).toBeLessThan(1e-12);
   }
 });
 
