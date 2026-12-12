@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
+import fc from "fast-check";
 import { CELL, cellCoins, spawnTraffic } from "../src/remaster/streets.ts";
 import { restingBall } from "../src/remaster/balls.ts";
-import { carPoint, parkedCar } from "../src/remaster/car.ts";
-import { AIM_LOCK, CEILING_Y, cellBalls, cellShapes, DT, ESCAPE_BURST, ESCAPE_STUCK, flameCostumes, floorUnder, FLY_SPEED, Game, GRAVITY, GROUND_Y, KICK_TIME, noInput, PICKUP_SHOWN, PLAYER_SPEED, PORTAL_X, powerUpCostumes, RETRY_LOCK, RUN_ACCELERATION, SCREEN, SCREEN_ROOM, THIRD_IN, THIRD_OUT, THIRD_TIME, wrapAround, WRECK_BURN, type Cheat, type Input } from "../src/remaster/game.ts";
+import { carPoint, CENTER_AHEAD, HALF_LENGTH, HALF_WIDTH, parkedCar } from "../src/remaster/car.ts";
+import { AIM_LOCK, CEILING_Y, cellBalls, cellShapes, DT, ESCAPE_BURST, ESCAPE_STUCK, flameCostumes, floorUnder, FLY_SPEED, Game, GRAVITY, GROUND_Y, KICK_TIME, noInput, PICKUP_SHOWN, PLAYER_SPEED, PORTAL_X, powerUpCostumes, RETRY_LOCK, RUN_ACCELERATION, RUN_BRAKING, SCREEN, SCREEN_ROOM, SHOES_SPEED, THIRD_IN, THIRD_OUT, THIRD_TIME, wrapAround, WRECK_BURN, type Cheat, type Input } from "../src/remaster/game.ts";
 import { seeded } from "./support.ts";
 
 function room(seed = 17): Game {
@@ -1393,6 +1394,106 @@ test("traffic rebounds and takes damage when only the first and third of four ca
   expect(first.hitPoints).toBeLessThan(2);
   expect(thirdCar.hitPoints).toBeLessThan(2);
   expect([second.vz, fourth.vz, second.hitPoints, fourth.hitPoints]).toEqual([0, 0, 2, 2]);
+});
+
+test("a traffic car squeezed between two others is pushed off each neighbor once an update", () => {
+  const { game, third } = world();
+  const width = 2 * HALF_WIDTH;
+  // Side by side and at rest: the middle car is 8 into the left one and 4 into the right one.
+  const middle = parkedCar(800, 300);
+  const left = parkedCar(800 - width + 8, 300);
+  const right = parkedCar(800 + width - 4, 300);
+  third.traffic = [middle, left, right].map((car, i) => ({ ...spawnTraffic(0, 600, seeded(i + 4)), car, loose: true }));
+  game["updateTraffic"]();
+  // The left pair parts by 4 each. That puts the middle car 8 into the right one, and they part by 4 each.
+  // The middle car is back in the left one, which waits for the next update.
+  expect(numbers(left.x - (800 - width), middle.x - 800, right.x - (800 + width))).toEqual([4, 0, 0]);
+  expect(numbers(left.z, middle.z, right.z)).toEqual([300, 300, 300]);
+  expect([left, middle, right].map((car) => [car.hitPoints, car.wrecked])).toEqual(Array(3).fill([parkedCar(0, 0).hitPoints, -1]));
+});
+
+test("a resting ball is left alone at exactly its radius from the sedan, and pushed out any closer", () => {
+  const corner = Math.hypot(HALF_WIDTH, HALF_LENGTH + CENTER_AHEAD);
+  for (const [place, gap, touched] of [
+    ["side", 0, false], ["side", -0.5, true],
+    ["rear corner", 1e-9, false], ["rear corner", -1e-9, true],
+  ] as const) {
+    const { game, third } = world();
+    third.traffic = [];
+    const car = Object.assign(third.car, { x: 0, z: 600, heading: 0, vx: 0, vz: 0 });
+    // Beside the sedan the sums are exact, so the ball is a whole radius away to the last bit.
+    const x = HALF_WIDTH + 16;
+    const radius = x - HALF_WIDTH;
+    // Behind a rear corner the ball is on the line from the car's middle through that corner.
+    const scale = (corner + radius + gap) / corner;
+    const [startX, startZ] = place === "side" ? [x + gap, car.z] : [HALF_WIDTH * scale, car.z - (HALF_LENGTH + CENTER_AHEAD) * scale];
+    const ball = restingBall(`test-${place}`, startX, startZ, radius, [1, 1, 1]);
+    third.balls.set(ball.id, ball);
+    tick(game);
+    expect([place, gap, ball.x !== startX || ball.z !== startZ]).toEqual([place, gap, touched]);
+    if (place === "side") expect(ball.x).toBe(x);
+    // Pushed out, the ball ends a radius from the corner. The gap is a thousand times this tolerance.
+    else expect(Math.abs(Math.hypot(ball.x - HALF_WIDTH, ball.z - (car.z - HALF_LENGTH - CENTER_AHEAD)) - (touched ? radius : radius + gap))).toBeLessThan(1e-12);
+  }
+});
+
+test("running, flying and walking change speed by one frame's step and stop exactly at the wanted speed", () => {
+  const anySpeed = fc.double({ min: -400, max: 400, noNaN: true });
+  // The rule, with its last step spelled out: all the way when the wanted speed is within one frame's change.
+  const toward = (speed: number, wanted: number, change: number) => (Math.abs(wanted - speed) <= change ? wanted : speed + Math.sign(wanted - speed) * change);
+  // Stopping and turning brake harder than speeding up.
+  const run = (speed: number, wanted: number) => toward(speed, wanted, (wanted === 0 || Math.sign(wanted) === -Math.sign(speed) ? RUN_BRAKING : RUN_ACCELERATION) * DT);
+
+  // The room: braking from 400 takes 6 frames, then the shoes' 960 takes 20.
+  const runner = room();
+  Object.assign(runner, { warning: Infinity });
+  runner.virus.visible = false;
+  fc.assert(fc.property(anySpeed, fc.boolean(), fc.boolean(), fc.boolean(), (speed, left, right, shoes) => {
+    const wanted = left === right ? 0 : (left ? -1 : 1) * PLAYER_SPEED * (shoes ? SHOES_SPEED : 1);
+    runner.vx = speed;
+    for (let i = 0; i < 28; i++) {
+      runner.powers.shoes = shoes ? 5 : 0;
+      runner.player.setXY(0, GROUND_Y);
+      const next = run(runner.vx, wanted);
+      tick(runner, { left, right });
+      expect(runner.vx).toBe(next);
+    }
+    expect(runner.vx).toBe(wanted);
+  }), { numRuns: 40 });
+
+  // The jetpack reaches its speed in 0.1 s: from 400 one way to 300 the other takes 28 frames.
+  const flyer = room();
+  Object.assign(flyer, { warning: Infinity });
+  flyer.virus.visible = false;
+  fc.assert(fc.property(anySpeed, fc.boolean(), fc.boolean(), (speed, jump, down) => {
+    const wanted = jump === down ? 0 : jump ? FLY_SPEED : -FLY_SPEED;
+    Object.assign(flyer, { vy: speed, onGround: false });
+    for (let i = 0; i < 30; i++) {
+      flyer.powers.jetpack = 5;
+      flyer.player.setXY(-200, 0);
+      const next = toward(flyer.vy, wanted, FLY_SPEED * 10 * DT);
+      tick(flyer, { jump, down });
+      expect(flyer.vy).toBe(next);
+    }
+    expect(flyer.vy).toBe(wanted);
+  }), { numRuns: 40 });
+
+  // On foot in 3D: 6 frames to brake from 400, then 6 to reach 300. A diagonal splits 300 between both axes.
+  const { game, third } = world();
+  const p = third.player;
+  fc.assert(fc.property(anySpeed, anySpeed, fc.constantFrom(-1, 0, 1), fc.constantFrom(-1, 0, 1), (vx, vz, across, ahead) => {
+    const length = Math.hypot(across, ahead) || 1;
+    const wanted = [(across / length) * 300, (ahead / length) * 300] as const;
+    Object.assign(p, { vx, vz });
+    for (let i = 0; i < 14; i++) {
+      third.time = THIRD_IN;
+      Object.assign(p, { x: 570, y: 0, z: 135 });
+      const next = [run(p.vx, wanted[0]), run(p.vz, wanted[1])];
+      tick(game, { left: across < 0, right: across > 0, down: ahead < 0, forward: ahead > 0 });
+      expect([p.vx, p.vz]).toEqual(next);
+    }
+    expect([p.vx, p.vz]).toEqual([...wanted]);
+  }), { numRuns: 20 });
 });
 
 test("a virus can pass through the portal once, only at a side and inside both endpoints", () => {
