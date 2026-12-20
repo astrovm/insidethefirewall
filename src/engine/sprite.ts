@@ -252,25 +252,16 @@ export class Sprite implements SpriteState {
     const bottom = Math.floor(Math.max(a.bottom, b.bottom));
     const top = Math.ceil(Math.min(a.top, b.top));
     if (![left, right, bottom, top].every(Number.isSafeInteger)) return false;
-    const cols = right - left + 1, rows = top - bottom + 1;
-    if (cols < 1 || rows < 1) return false;
-    // Use native sparse-array iterators for ordinary overlaps. An array cannot hold a wider range.
-    if (cols < 2 ** 32 && rows < 2 ** 32) {
-      const rowIndices = Array(rows);
-      for (const col of Array(cols).keys()) {
-        const x = left + col;
-        for (const row of rowIndices.keys()) {
-          const y = bottom + row;
-          if (this.isOpaqueAt(x, y) && other.isOpaqueAt(x, y)) return true;
-        }
-      }
-      return false;
-    }
-    for (const x of pixelRange(left, right)) {
-      for (const y of pixelRange(bottom, top)) {
+    // Safe integer endpoints let us step one pixel at a time even when
+    // the full span is wider than an array or a safe integer difference.
+    if (left > right || bottom > top) return false;
+    let x = left;
+    do {
+      let y = bottom;
+      do {
         if (this.isOpaqueAt(x, y) && other.isOpaqueAt(x, y)) return true;
-      }
-    }
+      } while (++y <= top);
+    } while (++x <= right);
     return false;
   }
 
@@ -289,18 +280,6 @@ export class Sprite implements SpriteState {
   reset(): void {
     Object.assign(this, this.initial);
   }
-}
-
-/** Visits inclusive pixel bounds without allocating an array the size of the overlap. */
-function* pixelRange(first: number, last: number): Generator<number> {
-  // Array's iterator accepts a range length up to MAX_SAFE_INTEGER, even without an array.
-  // Split wider ranges at zero to keep each offset exact.
-  if (!Number.isSafeInteger(last - first)) {
-    for (const offset of Array.prototype.keys.call({ length: -first })) yield first + offset;
-    first = 0;
-  }
-  for (const offset of Array.prototype.keys.call({ length: last - first })) yield first + offset;
-  yield last;
 }
 
 /** Builds a mask from RGBA pixels. Records the opaque area too, unless the costume has a measured one. */
