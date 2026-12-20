@@ -151,6 +151,22 @@ describe("Scratch thread timing", () => {
     expect(world.vars.n).toBe(1);
   });
 
+  test("stopping and starting scripts during a frame keeps the current position", () => {
+    const scheduler = new Scheduler();
+    const calls: string[] = [];
+    scheduler.start("stop", {}, function* () {
+      scheduler.stopAll();
+      scheduler.start("first", {}, function* () { calls.push("first"); }, true);
+      scheduler.start("second", {}, function* () { calls.push("second"); }, true);
+    }, true);
+    scheduler.start("old", {}, function* () { calls.push("old"); }, true);
+
+    scheduler.step();
+    expect(calls).toEqual(["second"]);
+    scheduler.step();
+    expect(calls).toEqual(["second", "first"]);
+  });
+
   test("a broadcast restarts a running script from the top", () => {
     const world = worldWith([
       {
