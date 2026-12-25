@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { World } from "../src/engine/world.ts";
 import { costumes, createClassic } from "../src/game/classic.ts";
 import { boundThreadStarts, newWorld, press, run, runUntil, soundsPlayed, startGame, touchPlayer } from "./support.ts";
@@ -190,8 +190,8 @@ describe("playing", () => {
     expect(virus.direction).toBeCloseTo(expected > 180 ? expected - 360 : expected, 6);
   });
 
-  test("the virus speeds up by 0.9 after a random 5 to 10 whole seconds", () => {
-    fc.assert(
+  test("the virus speeds up by 0.9 after a random 5 to 10 whole seconds", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 1_000_000 }), (seed) => {
         const world = newWorld(seed);
         startGame(world);
