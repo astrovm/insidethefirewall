@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { CELL, cellCoins, spawnTraffic } from "../src/remaster/streets.ts";
 import { restingBall } from "../src/remaster/balls.ts";
 import { carPoint, CENTER_AHEAD, HALF_LENGTH, HALF_WIDTH, parkedCar } from "../src/remaster/car.ts";
@@ -1437,7 +1437,7 @@ test("a resting ball is left alone at exactly its radius from the sedan, and pus
   }
 });
 
-test("running, flying and walking change speed by one frame's step and stop exactly at the wanted speed", () => {
+test("running, flying and walking change speed by one frame's step and stop exactly at the wanted speed", async () => {
   const anySpeed = fc.double({ min: -400, max: 400, noNaN: true });
   // The rule, with its last step spelled out: all the way when the wanted speed is within one frame's change.
   const toward = (speed: number, wanted: number, change: number) => (Math.abs(wanted - speed) <= change ? wanted : speed + Math.sign(wanted - speed) * change);
@@ -1448,7 +1448,7 @@ test("running, flying and walking change speed by one frame's step and stop exac
   const runner = room();
   Object.assign(runner, { warning: Infinity });
   runner.virus.visible = false;
-  fc.assert(fc.property(anySpeed, fc.boolean(), fc.boolean(), fc.boolean(), (speed, left, right, shoes) => {
+  await fc.assert(fc.property(anySpeed, fc.boolean(), fc.boolean(), fc.boolean(), (speed, left, right, shoes) => {
     const wanted = left === right ? 0 : (left ? -1 : 1) * PLAYER_SPEED * (shoes ? SHOES_SPEED : 1);
     runner.vx = speed;
     for (let i = 0; i < 28; i++) {
@@ -1465,7 +1465,7 @@ test("running, flying and walking change speed by one frame's step and stop exac
   const flyer = room();
   Object.assign(flyer, { warning: Infinity });
   flyer.virus.visible = false;
-  fc.assert(fc.property(anySpeed, fc.boolean(), fc.boolean(), (speed, jump, down) => {
+  await fc.assert(fc.property(anySpeed, fc.boolean(), fc.boolean(), (speed, jump, down) => {
     const wanted = jump === down ? 0 : jump ? FLY_SPEED : -FLY_SPEED;
     Object.assign(flyer, { vy: speed, onGround: false });
     for (let i = 0; i < 30; i++) {
@@ -1481,7 +1481,7 @@ test("running, flying and walking change speed by one frame's step and stop exac
   // On foot in 3D: 6 frames to brake from 400, then 6 to reach 300. A diagonal splits 300 between both axes.
   const { game, third } = world();
   const p = third.player;
-  fc.assert(fc.property(anySpeed, anySpeed, fc.constantFrom(-1, 0, 1), fc.constantFrom(-1, 0, 1), (vx, vz, across, ahead) => {
+  await fc.assert(fc.property(anySpeed, anySpeed, fc.constantFrom(-1, 0, 1), fc.constantFrom(-1, 0, 1), (vx, vz, across, ahead) => {
     const length = Math.hypot(across, ahead) || 1;
     const wanted = [(across / length) * 300, (ahead / length) * 300] as const;
     Object.assign(p, { vx, vz });

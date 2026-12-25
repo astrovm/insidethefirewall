@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { bindKey, canBind, defaultKeys, keyLabel, MOVES, moveForKey, scratchKey, type Keys } from "../src/input.ts";
 
 test("a new key replaces the move's keys, and the move it came from loses it", () => {
@@ -24,9 +24,9 @@ test("classic Scratch scripts receive the arrow names for every DOM direction", 
   expect(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].map(scratchKey)).toEqual(["up arrow", "down arrow", "left arrow", "right arrow"]);
 });
 
-test("every move keeps a key and no key does two moves, whatever gets bound", () => {
+test("every move keeps a key and no key does two moves, whatever gets bound", async () => {
   const key = fc.constantFrom("a", "d", "s", "w", " ", "ArrowLeft", "ArrowUp", "j", "K", "Shift");
-  fc.assert(
+  await fc.assert(
     fc.property(fc.array(fc.tuple(fc.constantFrom(...MOVES), key), { maxLength: 30 }), (steps) => {
       let keys = defaultKeys;
       for (const [move, k] of steps) keys = bindKey(keys, move, k);

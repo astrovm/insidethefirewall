@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { bindKey, defaultKeys } from "../src/input.ts";
 import { defaults, gameSpeed, loadSettings, parseSettings, saveSettings, showTouch } from "../src/remaster/settings.ts";
 
@@ -42,12 +42,12 @@ describe("settings", () => {
     expect(parseSettings('{"speed":"slow","keys":[]}')).toEqual(defaults);
   });
 
-  test("keep the game speed between 5% and 500%, in 5% steps", () => {
+  test("keep the game speed between 5% and 500%, in 5% steps", async () => {
     expect([0.85, 0.05, 1, 0.01, 2, 9, 0.82, 0.83, 0.725].map((speed) => gameSpeed(speed))).toEqual([
       0.85, 0.05, 1, 0.05, 2, 5, 0.8, 0.85, 0.75,
     ]);
     expect([NaN, Infinity, -Infinity, "1", null].map((speed) => gameSpeed(speed, 0.9))).toEqual([0.9, 0.9, 0.9, 0.9, 0.9]);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.double(), (speed) => {
         const result = parseSettings(JSON.stringify({ speed })).speed;
         return result >= 0.05 && result <= 5 && Number.isInteger(Math.round(result * 1e9) / 5e7);
@@ -82,9 +82,9 @@ describe("settings", () => {
     expect(parseSettings('{"calm":true,"music":0.1}')).toEqual({ ...defaults, music: 0.1 });
   });
 
-  test("keep volumes between 0 and 1", () => {
+  test("keep volumes between 0 and 1", async () => {
     expect(parseSettings('{"music":3,"effects":-2}')).toMatchObject({ music: 1, effects: 0 });
-    fc.assert(
+    await fc.assert(
       fc.property(fc.anything(), fc.anything(), (music, effects) => {
         const result = parseSettings(JSON.stringify({ music, effects }) ?? null);
         return [result.music, result.effects].every((v) => v >= 0 && v <= 1);

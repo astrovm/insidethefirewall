@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { existsSync } from "node:fs";
 import { audibleRange, SHAR_EFFECTS, SHAR_FILES } from "../src/audio.ts";
 
@@ -14,8 +14,8 @@ test("a silent or empty song plays whole", () => {
   expect(audibleRange(new Float32Array(0), 4)).toEqual({ start: 0, end: 0 });
 });
 
-test("the sound always starts before it ends, inside the song", () => {
-  fc.assert(
+test("the sound always starts before it ends, inside the song", async () => {
+  await fc.assert(
     fc.property(fc.float32Array({ noNaN: true, maxLength: 50 }), (samples) => {
       const { start, end } = audibleRange(samples, 10);
       return start >= 0 && start <= end && end <= samples.length / 10;

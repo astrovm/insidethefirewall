@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { Sprite, STAGE_HEIGHT, STAGE_WIDTH, applyMask, wrapClamp, type Costume } from "../src/engine/sprite.ts";
 import { costumes } from "../src/game/classic.ts";
 
@@ -73,8 +73,8 @@ describe("movement", () => {
     expect(sprite.x).toBe(249);
   });
 
-  test("a sprite always keeps part of itself on stage", () => {
-    fc.assert(
+  test("a sprite always keeps part of itself on stage", async () => {
+    await fc.assert(
       fc.property(
         fc.double({ min: -5000, max: 5000, noNaN: true }),
         fc.double({ min: -5000, max: 5000, noNaN: true }),
@@ -92,8 +92,8 @@ describe("movement", () => {
     );
   });
 
-  test("directions wrap into Scratch's range", () => {
-    fc.assert(
+  test("directions wrap into Scratch's range", async () => {
+    await fc.assert(
       fc.property(fc.double({ min: -1e6, max: 1e6, noNaN: true }), (direction) => {
         const wrapped = wrapClamp(direction, -179, 180);
         expect(wrapped).toBeGreaterThanOrEqual(-179);
@@ -103,8 +103,8 @@ describe("movement", () => {
     );
   });
 
-  test("pointing towards a spot and moving gets closer to it", () => {
-    fc.assert(
+  test("pointing towards a spot and moving gets closer to it", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: -200, max: 200 }),
         fc.integer({ min: -140, max: 140 }),
@@ -211,8 +211,8 @@ describe("touching", () => {
     expect(make(0, 0).isTouching(make(3, 0))).toBe(false);
   });
 
-  test("stage to costume and back gives the same point", () => {
-    fc.assert(
+  test("stage to costume and back gives the same point", async () => {
+    await fc.assert(
       fc.property(
         fc.double({ min: -180, max: 180, noNaN: true }),
         fc.double({ min: 10, max: 300, noNaN: true }),
