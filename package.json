@@ -11,7 +11,7 @@
   },
   "devDependencies": {
     "@hughescr/stryker-bun-runner": "1.9.0",
-    "@stryker-mutator/core": "10.2.0",
+    "@stryker-mutator/core": "10.3.0",
     "@types/bun": "1.5.0",
     "@typescript/native": "npm:typescript@7.1.2",
     "fast-check": "5.0.1",
